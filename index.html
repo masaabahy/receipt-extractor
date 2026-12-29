@@ -415,9 +415,36 @@ IMEI: 0
       return String(str).replace(/[٠-٩]/g, (d) => arabic.indexOf(d));
     }
 
+    function cleanOcrValue(val) {
+      return String(val || '')
+        .replace(/[|¦│┃\[\]]+/g, ' ')
+        .replace(/^[\s:：\-–—_.,،]+/, '')
+        .replace(/[\s:：\-–—_.,،]+$/, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    function normalizeArabic(str) {
+      return String(str || '')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/[\u064B-\u065F]/g, '');
+    }
+
     function parseReceiptText(text) {
-      const normalized = normalizeDigits(text || '').replace(/\r/g, '');
-      const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+      let normalized = normalizeDigits(text || '').replace(/\r/g, '');
+
+      // Cut off Terms & Conditions so bullets never leak into customerComment / receiverNotes
+      const termsCutoff = normalized.search(/(?:^|\n)\s*[|¦_\s]*(?:الشروط\s*(?:و|وال)?\s*[اأإ]?\s*حكام|للشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم)/i);
+      if (termsCutoff > 0) {
+        normalized = normalized.slice(0, termsCutoff);
+      }
+
+      const lines = normalized
+        .split('\n')
+        .map(l => l.replace(/[|¦│┃]+/g, ' ').replace(/\s{2,}/g, ' ').trim())
+        .filter(Boolean);
 
       const result = {
         deviceId: '', branch: '', customerName: '', phone: '', phoneModel: '',
@@ -425,52 +452,123 @@ IMEI: 0
         paymentMethod: '', tested: '', accessories: '', receiverNotes: '', customerComment: ''
       };
 
-      const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/أسم|اسم|العميل/.test(l));
-      if (branchLine) result.branch = branchLine;
+      // Extract a value from the same line whether it appears AFTER or BEFORE the label
+      function findRowValue(labelRegex) {
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const match = line.match(labelRegex);
+          if (!match) continue;
 
+          const startIdx = match.index;
+          const endIdx = startIdx + match[0].length;
+          const before = cleanOcrValue(line.slice(0, startIdx));
+          const after = cleanOcrValue(line.slice(endIdx));
+
+          // Prefer whichever side has actual content
+          if (after && !before) return after;
+          if (before && !after) return before;
+          if (after && before) {
+            // In RTL tables OCR'd left-to-right, the value is usually `before` when label ends with colon
+            return /[:：]\s*$/.test(match[0]) ? before : after;
+          }
+          // If same line has only label, peek next line if it doesn't look like another label
+          return '';
+        }
+        return '';
+      }
+
+      function findMultilineValue(labelRegex, stopRegex) {
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const match = line.match(labelRegex);
+          if (!match) continue;
+
+          const chunks = [];
+          const after = cleanOcrValue(line.slice(match.index + match[0].length));
+          const before = cleanOcrValue(line.slice(0, match.index));
+          if (after) chunks.push(after);
+          else if (before) chunks.push(before);
+
+          for (let j = i + 1; j < lines.length; j++) {
+            if (stopRegex.test(lines[j])) break;
+            const nextClean = cleanOcrValue(lines[j]);
+            if (nextClean) chunks.push(nextClean);
+          }
+          return chunks.join(' ').replace(/\s{2,}/g, ' ').trim();
+        }
+        return '';
+      }
+
+      const stopLabelRe = /(?:^|\s)(?:[اأ]سم\s+العميل|رقم\s+الهاتف|موديل\s+الهاتف|IMEI|وقت\s+ال[اإ]ستلام|وقت\s+التسليم|حال[ةه]\s+ال[اإ]ستلام|التكلف[ةه]\s+المتوقع[ةه]|تم\s+[اإ]?ختبار|ملحقات\s+[اإ]?ضافي[ةه]|ملاحظات\s+المستلم|تعليق\s+العميل|الشروط)/i;
+
+      // Branch
+      const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/[اأ]سم|العميل/.test(l));
+      if (branchLine) result.branch = cleanOcrValue(branchLine);
+
+      // Device ID (e.g. hXLc1775664630)
       const idMatch = normalized.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
       if (idMatch) result.deviceId = idMatch[1];
 
-      const stopLabels = '(?:أسم العميل|اسم العميل|رقم الهاتف|موديل الهاتف|IMEI|وقت الاستلام|وقت التسليم|حالة الاستلام|التكلفة المتوقعة|تم اختبار|ملحقات اضافية|ملحقات إضافية|ملاحظات المستلم|تعليق العميل|الشروط)';
+      // Customer Name (supports both "أسم العميل: علا وجدي" and "علا وجدي أسم العميل:")
+      result.customerName = findRowValue(/(?:[اأإ]?\s*سم\s*العميل)\s*[:：]?/i);
 
-      function grab(labelPattern, multiline = false) {
-        const flags = multiline ? 'is' : 'i';
-        const re = multiline
-          ? new RegExp('(?:' + labelPattern + ')\\s*[:：]?\\s*(.*?)(?=\\n\\s*' + stopLabels + '\\s*[:：]?|$)', flags)
-          : new RegExp('(?:' + labelPattern + ')\\s*[:：]\\s*([^\\n]*)', flags);
-        const m = normalized.match(re);
-        return m ? m[1].trim() : '';
-      }
-
-      result.customerName = grab('أسم العميل|اسم العميل');
-      result.phone = grab('رقم الهاتف|التليفون|الموبايل').replace(/\s+/g, '');
-      if (!result.phone) {
+      // Phone
+      result.phone = findRowValue(/(?:رقم\s*الهاتف|التليفون|الموبايل)\s*[:：]?/i).replace(/\s+/g, '');
+      if (!/^01[0125]\d{8}$/.test(result.phone)) {
         const phoneMatch = normalized.match(/\b(01[0125]\d{8})\b/);
         if (phoneMatch) result.phone = phoneMatch[1];
       }
-      result.phoneModel = grab('موديل الهاتف|الموديل|الجهاز');
-      result.imei = grab('IMEI|السيريال');
-      result.receivedAt = grab('وقت الاستلام|تاريخ الاستلام');
-      result.deliveryAt = grab('وقت التسليم|تاريخ التسليم');
-      result.condition = grab('حالة الاستلام|الحالة');
-      result.tested = grab('تم اختبار');
-      result.accessories = grab('ملحقات اضافية|ملحقات إضافية');
-      result.receiverNotes = grab('ملاحظات المستلم', true).replace(/\s+/g, ' ').trim();
-      result.customerComment = grab('تعليق العميل|الشكوى|العطل', true).replace(/\s+/g, ' ').trim();
 
-      const costRaw = grab('التكلفة المتوقعة|التكلفة|السعر');
-      if (costRaw) {
-        const numMatch = costRaw.match(/(\d+(?:[.,]\d+)?)/);
-        if (numMatch) result.cost = numMatch[1].replace(',', '.');
-        const payMatch = costRaw.match(/[-–]\s*(.+)$/);
-        if (payMatch) {
-          result.paymentMethod = payMatch[1].trim();
-        } else if (/كاش|cash/i.test(costRaw)) {
-          result.paymentMethod = 'كاش';
-        } else if (/فيزا|visa|card|بطاقة/i.test(costRaw)) {
-          result.paymentMethod = 'فيزا';
+      // Model & IMEI
+      result.phoneModel = findRowValue(/(?:موديل\s*الهاتف|الموديل)\s*[:：]?/i);
+      result.imei = findRowValue(/(?:[:：]?\s*IMEI\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
+
+      // Timestamps
+      result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]ستلام|تاريخ\s*ال[اإ]ستلام)\s*[:：]?/i);
+      result.deliveryAt = findRowValue(/(?:وقت\s*التسليم|تاريخ\s*التسليم)\s*[:：]?/i);
+
+      // Fallback timestamp extraction (supports both "YYYY-MM-DD HH:MM:SS" and "HH:MM:SS YYYY-MM-DD")
+      const dtMatches = normalized.match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || [];
+      if (!result.receivedAt && dtMatches[0]) result.receivedAt = dtMatches[0].trim();
+      if (!result.deliveryAt && dtMatches[1]) result.deliveryAt = dtMatches[1].trim();
+
+      // Condition
+      result.condition = findRowValue(/(?:حال[ةه]\s*ال[اإ]ستلام|الحال[ةه])\s*[:：]?/i);
+      if (!result.condition) {
+        const condLine = lines.find(l => /حال[ةه]/.test(l));
+        if (condLine) {
+          const condWord = condLine.match(/(سيء|سيئ|سئ|جيد\s*جدا|جيد|ممتاز|مقبول|مكسور)/);
+          if (condWord) result.condition = condWord[1];
         }
       }
+
+      // Cost & Payment Method
+      const costRaw = findRowValue(/(?:التكلف[ةه]\s*المتوقع[ةه]|التكلف[ةه]|السعر)\s*[:：]?/i);
+      const costSource = costRaw || (lines.find(l => /(?:جني[ةه]|egp|كاش|فيزا)/i.test(l) && /\d{2,6}/.test(l)) || '');
+      if (costSource) {
+        const numMatch = costSource.match(/(\d+(?:[.,]\d+)?)/);
+        if (numMatch) result.cost = numMatch[1].replace(',', '.');
+        const payMatch = costSource.match(/[-–]\s*(.+)$/);
+        if (payMatch && !/^\d/.test(payMatch[1].trim())) {
+          result.paymentMethod = cleanOcrValue(payMatch[1]);
+        } else if (/كاش|cash/i.test(costSource)) {
+          result.paymentMethod = 'كاش';
+        } else if (/فيزا|visa|card|بطاق[ةه]/i.test(costSource)) {
+          result.paymentMethod = 'فيزا';
+        } else if (/تحويل|انستاباي|instapay/i.test(costSource)) {
+          result.paymentMethod = 'تحويل / انستاباي';
+        }
+      }
+
+      // Tested & Accessories
+      result.tested = findRowValue(/(?:تم\s*[اإ]?ختبار)\s*[:：]?/i);
+      result.accessories = findRowValue(/(?:ملحقات\s*[اإ]?ضافي[ةه])\s*[:：]?/i);
+
+      // Receiver Notes (multiline, stops before customerComment or Terms)
+      result.receiverNotes = findMultilineValue(/(?:ملاحظات\s*المستلم)\s*[:：]?/i, stopLabelRe);
+
+      // Customer Comment (ONLY match explicit "تعليق العميل" / "شكوى العميل", never bare "العطل"!)
+      result.customerComment = findMultilineValue(/(?:تعليق\s*العميل|شكوى\s*العميل)\s*[:：]?/i, stopLabelRe);
 
       return result;
     }
