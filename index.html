@@ -266,28 +266,12 @@ hXLc1775664630
               </div>
             </div>
 
-            <div>
-              <label for="tested" class="block text-xs text-[var(--muted-foreground)] mb-1">تم اختبار</label>
-              <input id="tested" type="text" placeholder="اختياري"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-            <div>
-              <label for="accessories" class="block text-xs text-[var(--muted-foreground)] mb-1">ملحقات إضافية</label>
-              <input id="accessories" type="text" placeholder="اختياري"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
           </div>
 
           <div>
             <label for="customerComment" class="block text-xs text-[var(--muted-foreground)] mb-1">تعليق العميل</label>
             <input id="customerComment" type="text" placeholder="مثال: بطاريه"
               class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-          </div>
-
-          <div>
-            <label for="receiverNotes" class="block text-xs text-[var(--muted-foreground)] mb-1">ملاحظات المستلم</label>
-            <textarea id="receiverNotes" rows="3" placeholder="تفاصيل حالة الجهاز والملاحظات المسجلة عند الاستلام"
-              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 pt-2">
@@ -362,9 +346,6 @@ hXLc1775664630
       condition: 'سيء',
       cost: '2350',
       paymentMethod: 'كاش',
-      tested: '',
-      accessories: '',
-      receiverNotes: 'تم استلام الجهاز به مشكله بالبطاريه ولم يتم التجربه ويوجد خدوش بالهاوسنج العلوي والسوفلي ولا يوجد كاوتش سفلي واتربه بجميع مداخل ومخارج الجهاز والصوت وتم اجراء صيانه للجهاز سابقه خارج الشركه والشركه غير مسئوله عن اي اعطال اخرى',
       customerComment: 'بطاريه',
       savedAt: new Date().toISOString()
     };
@@ -379,15 +360,12 @@ IMEI: 0
 وقت التسليم: 00:00:00 2026-04-10
 حالة الاستلام: سيء
 التكلفة المتوقعة: 2350 جنيه - كاش
-تم اختبار:
-ملحقات اضافية:
-ملاحظات المستلم: تم استلام الجهاز به مشكله بالبطاريه ولم يتم التجربه ويوجد خدوش بالهاوسنج العلوي والسوفلي ولا يوجد كاوتش سفلي واتربه بجميع مداخل ومخارج الجهاز والصوت وتم اجراء صيانه للجهاز سابقه خارج الشركه والشركه غير مسئوله عن اي اعطال اخرى
 تعليق العميل: بطاريه`;
 
     const FIELDS = [
       'deviceId', 'branch', 'customerName', 'phone', 'phoneModel', 'imei',
       'receivedAt', 'deliveryAt', 'condition', 'cost', 'paymentMethod',
-      'tested', 'accessories', 'customerComment', 'receiverNotes'
+      'customerComment'
     ];
 
     let records = loadRecords();
@@ -472,7 +450,7 @@ IMEI: 0
       const result = {
         deviceId: '', branch: '', customerName: '', phone: '', phoneModel: '',
         imei: '', receivedAt: '', deliveryAt: '', condition: '', cost: '',
-        paymentMethod: '', tested: '', accessories: '', receiverNotes: '', customerComment: ''
+        paymentMethod: '', customerComment: ''
       };
 
       // Extract a value from the same line whether it appears AFTER or BEFORE the label
@@ -584,13 +562,6 @@ IMEI: 0
         }
       }
 
-      // Tested & Accessories
-      result.tested = findRowValue(/(?:[تث]م\s*[اإ]?ختبار)\s*[:：]?/i).replace(/^ا$/, '').trim();
-      result.accessories = findRowValue(/(?:ملحقات\s*[اإ]?ضافي[ةه]?)\s*[:：]?/i);
-
-      // Receiver Notes (multiline, stops before customerComment or Terms)
-      result.receiverNotes = findMultilineValue(/(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام)\s*[:：]?/i, stopLabelRe);
-
       // Customer Comment (prefer same-line value so garbled "الشروط و الاحكام" heading below never leaks in)
       result.customerComment = findRowValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i)
         .replace(/\s+ا$/, '').trim();
@@ -623,7 +594,7 @@ IMEI: 0
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       if (!q) return records;
       return records.filter(r =>
-        [r.deviceId, r.customerName, r.phone, r.branch, r.customerComment, r.receiverNotes, r.phoneModel]
+        [r.deviceId, r.customerName, r.phone, r.branch, r.customerComment, r.phoneModel]
           .some(v => String(v || '').toLowerCase().includes(q))
       );
     }
@@ -679,7 +650,7 @@ IMEI: 0
         'رقم الإيصال (Device ID)', 'الفرع', 'اسم العميل', 'رقم الهاتف',
         'موديل الهاتف', 'IMEI', 'وقت الاستلام', 'وقت التسليم',
         'حالة الاستلام', 'التكلفة المتوقعة (جنيه)', 'طريقة الدفع',
-        'تم اختبار', 'ملحقات إضافية', 'تعليق العميل', 'ملاحظات المستلم'
+        'تعليق العميل'
       ];
 
       const rowsHtml = records.map(r => `
@@ -695,10 +666,7 @@ IMEI: 0
           <td>${escapeHtml(r.condition)}</td>
           <td>${escapeHtml(r.cost)}</td>
           <td>${escapeHtml(r.paymentMethod)}</td>
-          <td>${escapeHtml(r.tested)}</td>
-          <td>${escapeHtml(r.accessories)}</td>
           <td>${escapeHtml(r.customerComment)}</td>
-          <td>${escapeHtml(r.receiverNotes)}</td>
         </tr>
       `).join('');
 
@@ -750,7 +718,7 @@ IMEI: 0
         'رقم الإيصال', 'الفرع', 'اسم العميل', 'رقم الهاتف',
         'موديل الهاتف', 'IMEI', 'وقت الاستلام', 'وقت التسليم',
         'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
-        'تم اختبار', 'ملحقات إضافية', 'تعليق العميل', 'ملاحظات المستلم'
+        'تعليق العميل'
       ];
 
       const csvCell = (val, forceText = false) => {
@@ -773,10 +741,7 @@ IMEI: 0
           csvCell(r.condition),
           csvCell(r.cost),
           csvCell(r.paymentMethod),
-          csvCell(r.tested),
-          csvCell(r.accessories),
-          csvCell(r.customerComment),
-          csvCell(r.receiverNotes)
+          csvCell(r.customerComment)
         ].join(','))
       ];
 
@@ -1430,15 +1395,10 @@ IMEI: 0
           }
 
           const flat = txt.replace(/\s+/g, ' ').trim();
-          if (/^[تث]م\s*[اإ]?ختبار/i.test(flat)) {
-            result.tested = cleanOcrValue(flat.replace(/^[تث]م\s*[اإ]?ختبار\s*[:：]?/i, '')).replace(/^ا$/, '').trim();
-            transcript.push(`تم اختبار: ${result.tested}`);
-          } else if (/^ملحقات\s*[اإ]?ضا[فق]ي/i.test(flat)) {
-            result.accessories = cleanOcrValue(flat.replace(/^ملحقات\s*[اإ]?ضا[فق]ي[ةه]?\s*[:：]?/i, ''));
-            transcript.push(`ملحقات اضافية: ${result.accessories}`);
-          } else if (/^(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام|المستل[م]?)/i.test(flat)) {
-            result.receiverNotes = cleanOcrValue(flat.replace(/^(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام|المستل[م]?)\s*[:：]?/i, ''));
-            transcript.push(`ملاحظات المستلم: ${result.receiverNotes}`);
+          if (/^[تث]م\s*[اإ]?ختبار/i.test(flat) ||
+              /^ملحقات\s*[اإ]?ضا[فق]ي/i.test(flat) ||
+              /^(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام|المستل[م]?)/i.test(flat)) {
+            continue;
           } else if (/^ا?تعليق\s*العمي[ل]/i.test(flat)) {
             result.customerComment = cleanOcrValue(flat.replace(/^ا?تعليق\s*العمي[ل]\s*[:：]?/i, '')).replace(/\s+ا$/, '').trim();
             transcript.push(`تعليق العميل: ${result.customerComment}`);
@@ -1528,9 +1488,6 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
   "condition": "condition word in Arabic e.g. سيء",
   "cost": "numeric amount digits only e.g. 2350",
   "paymentMethod": "payment method in Arabic e.g. كاش",
-  "tested": "tested items if present",
-  "accessories": "extra accessories if present",
-  "receiverNotes": "receiver notes full Arabic text without label prefix",
   "customerComment": "customer comment in Arabic without label prefix"
 }`;
 
@@ -1604,9 +1561,6 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         `وقت التسليم: ${result.deliveryAt}`,
         `حالة الاستلام: ${result.condition}`,
         `التكلفة المتوقعة: ${result.cost}${result.cost ? ' جنيه' : ''}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
-        `تم اختبار: ${result.tested}`,
-        `ملحقات اضافية: ${result.accessories}`,
-        `ملاحظات المستلم: ${result.receiverNotes}`,
         `تعليق العميل: ${result.customerComment}`
       ].filter(Boolean).join('\n');
 
