@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستخرج بيانات الإيصالات</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --card-border: #e2e8f0;
+      --border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --link: #2563eb;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0f172a;
+        --content: #1e293b;
+        --card: #1e293b;
+        --card-border: #334155;
+        --border: #475569;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --link: #60a5fa;
+        --error: #f87171;
+      }
+    }
+    html, body {
+      min-height: 100%;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">مستخرج بيانات إيصالات الصيانة</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">
+          استخرج بيانات الإيصالات (Deepfix / Dream2000)، احفظها محلياً، وصدّرها إلى شيت Excel بضغطة زر.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="exportXlsBtn" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          <span>تصدير Excel (.xls)</span>
+        </button>
+        <button id="exportCsvBtn" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+          <span>تصدير CSV</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary KPIs -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+        <div class="text-xs text-[var(--muted-foreground)]">عدد الإيصالات المحفوظة</div>
+        <div id="kpiCount" class="text-2xl font-bold mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+        <div class="text-xs text-[var(--muted-foreground)]">إجمالي التكلفة المتوقعة</div>
+        <div class="text-2xl font-bold mt-1 tabular-nums">
+          <span id="kpiTotalCost">0</span>
+          <span class="text-sm font-medium text-[var(--muted-foreground)]">جنيه</span>
+        </div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+        <div class="text-xs text-[var(--muted-foreground)]">عدد الفروع المسجلة</div>
+        <div id="kpiBranches" class="text-2xl font-bold mt-1 tabular-nums">0</div>
+      </div>
+    </section>
+
+    <!-- Toast / Status Banner -->
+    <div id="toast" class="hidden rounded-lg px-4 py-2.5 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"></div>
+
+    <!-- Main Content: Extractor & Form -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Right Column (in RTL): Input Tools (Smart Paste + Image Preview) -->
+      <section class="lg:col-span-5 space-y-4">
+        <!-- Smart Paste Extractor -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">١. استخراج تلقائي من النص</h2>
+            <button id="loadSampleTextBtn" type="button"
+              class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+              تحميل نص الإيصال المرفق
+            </button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            انسخ النص من صفحة الإيصال أو من تطبيق قراءة النصوص (OCR) والصقه هنا ليتم توزيع الحقول تلقائياً.
+          </p>
+          <textarea id="rawText" rows="7"
+            placeholder="مثال:
+Obour ( golf 1 ) Branch
+hXLc1775664630
+أسم العميل: علا وجدي
+رقم الهاتف: 01013872911
+التكلفة المتوقعة: 2350 جنيه - كاش
+..."
+            class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
+          <div class="flex items-center gap-2">
+            <button id="parseBtn" type="button"
+              class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              استخراج البيانات للحقول
+            </button>
+            <button id="clearRawBtn" type="button"
+              class="px-3 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              مسح
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional Image Preview -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">معاينة صورة الإيصال (اختياري)</h2>
+            <div class="relative inline-flex items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
+              <span class="text-xs px-3 py-1.5 text-[var(--foreground)] pointer-events-none">اختر صورة</span>
+              <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/*"
+                aria-label="اختر صورة الإيصال"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+          </div>
+          <div id="imagePreviewBox" tabindex="0"
+            class="rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] min-h-[140px] flex flex-col items-center justify-center p-3 text-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <p class="text-xs text-[var(--muted-foreground)]">
+              اختر صورة الإيصال، أو اسحبها وأفلتها هنا، أو الصقها بـ <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>.
+            </p>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              في حال لم يفتح اختيار الملفات داخل نافذة المعاينة، يمكنك فتح ملف HTML مباشرةً في المتصفح (Chrome / Edge / Safari).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left Column (in RTL): Structured Form -->
+      <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <h2 id="formHeading" class="text-sm font-semibold">٢. مراجعة وحفظ بيانات الإيصال</h2>
+          <button id="resetFormBtn" type="button"
+            class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+            إيصال جديد
+          </button>
+        </div>
+
+        <form id="receiptForm" class="space-y-3">
+          <input type="hidden" id="editingId" value="" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="deviceId" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الإيصال / Device ID *</label>
+              <input id="deviceId" type="text" required placeholder="مثال: hXLc1775664630"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="branch" class="block text-xs text-[var(--muted-foreground)] mb-1">الفرع</label>
+              <input id="branch" type="text" placeholder="مثال: Obour ( golf 1 ) Branch"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="customerName" class="block text-xs text-[var(--muted-foreground)] mb-1">اسم العميل *</label>
+              <input id="customerName" type="text" required placeholder="مثال: علا وجدي"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="phone" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الهاتف *</label>
+              <input id="phone" type="text" required dir="ltr" placeholder="01013872911"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="phoneModel" class="block text-xs text-[var(--muted-foreground)] mb-1">موديل الهاتف</label>
+              <input id="phoneModel" type="text" placeholder="مثال: iPhone 13"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="imei" class="block text-xs text-[var(--muted-foreground)] mb-1">IMEI</label>
+              <input id="imei" type="text" dir="ltr" placeholder="0"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت الاستلام</label>
+              <input id="receivedAt" type="text" dir="ltr" placeholder="2026-04-08 18:10:30"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="deliveryAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت التسليم</label>
+              <input id="deliveryAt" type="text" dir="ltr" placeholder="2026-04-10 00:00:00"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="condition" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الاستلام</label>
+              <input id="condition" type="text" placeholder="مثال: سيء / جيد / ممتاز"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="cost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة (جنيه)</label>
+                <input id="cost" type="number" min="0" step="0.01" placeholder="2350"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="paymentMethod" class="block text-xs text-[var(--muted-foreground)] mb-1">طريقة الدفع</label>
+                <input id="paymentMethod" type="text" placeholder="كاش"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+            </div>
+
+            <div>
+              <label for="tested" class="block text-xs text-[var(--muted-foreground)] mb-1">تم اختبار</label>
+              <input id="tested" type="text" placeholder="اختياري"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="accessories" class="block text-xs text-[var(--muted-foreground)] mb-1">ملحقات إضافية</label>
+              <input id="accessories" type="text" placeholder="اختياري"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+          </div>
+
+          <div>
+            <label for="customerComment" class="block text-xs text-[var(--muted-foreground)] mb-1">تعليق العميل</label>
+            <input id="customerComment" type="text" placeholder="مثال: بطاريه"
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+
+          <div>
+            <label for="receiverNotes" class="block text-xs text-[var(--muted-foreground)] mb-1">ملاحظات المستلم</label>
+            <textarea id="receiverNotes" rows="3" placeholder="تفاصيل حالة الجهاز والملاحظات المسجلة عند الاستلام"
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2">
+            <button id="saveBtn" type="submit"
+              class="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              حفظ الإيصال
+            </button>
+            <button id="cancelEditBtn" type="button"
+              class="hidden px-4 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              إلغاء التعديل
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Saved Records Table -->
+    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold">٣. السجل المحفوظ محلياً</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">تُحفظ البيانات تلقائياً في المتصفح (localStorage) وتظهر كلها عند التصدير إلى Excel.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="searchInput" type="search" placeholder="ابحث بالاسم، الهاتف، الكود..."
+            class="w-full sm:w-64 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          <button id="clearAllBtn" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:bg-[var(--content)] transition cursor-pointer">
+            حذف الكل
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border border-[var(--card-border)]">
+        <table class="w-full text-sm text-right border-collapse min-w-[780px]">
+          <thead class="bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
+            <tr>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">رقم الإيصال</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">اسم العميل</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الهاتف</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفرع</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">وقت الاستلام</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الحالة</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">تعليق العميل</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)] text-center">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="hidden text-center py-8 text-sm text-[var(--muted-foreground)]">
+        لا توجد إيصالات مطابقة للبحث حالياً.
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'deepfix_receipts_v1';
+
+    const SAMPLE_RECEIPT = {
+      id: 'sample-hXLc1775664630',
+      deviceId: 'hXLc1775664630',
+      branch: 'Obour ( golf 1 ) Branch',
+      customerName: 'علا وجدي',
+      phone: '01013872911',
+      phoneModel: '()',
+      imei: '0',
+      receivedAt: '2026-04-08 18:10:30',
+      deliveryAt: '2026-04-10 00:00:00',
+      condition: 'سيء',
+      cost: '2350',
+      paymentMethod: 'كاش',
+      tested: '',
+      accessories: '',
+      receiverNotes: 'تم استلام الجهاز به مشكله بالبطاريه ولم يتم التجربه ويوجد خدوش بالهاوسنج العلوي والسوفلي ولا يوجد كاوتش سفلي واتربه بجميع مداخل ومخارج الجهاز والصوت وتم اجراء صيانه للجهاز سابقه خارج الشركه والشركه غير مسئوله عن اي اعطال اخرى',
+      customerComment: 'بطاريه',
+      savedAt: new Date().toISOString()
+    };
+
+    const SAMPLE_RAW_TEXT = `Obour ( golf 1 ) Branch
+hXLc1775664630
+أسم العميل: علا وجدي
+رقم الهاتف: 01013872911
+موديل الهاتف: ()
+IMEI: 0
+وقت الاستلام: 18:10:30 2026-04-08
+وقت التسليم: 00:00:00 2026-04-10
+حالة الاستلام: سيء
+التكلفة المتوقعة: 2350 جنيه - كاش
+تم اختبار:
+ملحقات اضافية:
+ملاحظات المستلم: تم استلام الجهاز به مشكله بالبطاريه ولم يتم التجربه ويوجد خدوش بالهاوسنج العلوي والسوفلي ولا يوجد كاوتش سفلي واتربه بجميع مداخل ومخارج الجهاز والصوت وتم اجراء صيانه للجهاز سابقه خارج الشركه والشركه غير مسئوله عن اي اعطال اخرى
+تعليق العميل: بطاريه`;
+
+    const FIELDS = [
+      'deviceId', 'branch', 'customerName', 'phone', 'phoneModel', 'imei',
+      'receivedAt', 'deliveryAt', 'condition', 'cost', 'paymentMethod',
+      'tested', 'accessories', 'customerComment', 'receiverNotes'
+    ];
+
+    let records = loadRecords();
+    let toastTimer = null;
+
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify([SAMPLE_RECEIPT]));
+          return [SAMPLE_RECEIPT];
+        }
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [SAMPLE_RECEIPT];
+      }
+    }
+
+    function persistRecords() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function showToast(message, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.className = 'rounded-lg px-4 py-2.5 text-sm font-medium border bg-[var(--card)] ' +
+        (isError ? 'border-[var(--error)] text-[var(--error)]' : 'border-[var(--primary)] text-[var(--foreground)]');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeDigits(str) {
+      const arabic = '٠١٢٣٤٥٦٧٨٩';
+      return String(str).replace(/[٠-٩]/g, (d) => arabic.indexOf(d));
+    }
+
+    function parseReceiptText(text) {
+      const normalized = normalizeDigits(text || '').replace(/\r/g, '');
+      const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+
+      const result = {
+        deviceId: '', branch: '', customerName: '', phone: '', phoneModel: '',
+        imei: '', receivedAt: '', deliveryAt: '', condition: '', cost: '',
+        paymentMethod: '', tested: '', accessories: '', receiverNotes: '', customerComment: ''
+      };
+
+      const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/أسم|اسم|العميل/.test(l));
+      if (branchLine) result.branch = branchLine;
+
+      const idMatch = normalized.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
+      if (idMatch) result.deviceId = idMatch[1];
+
+      const stopLabels = '(?:أسم العميل|اسم العميل|رقم الهاتف|موديل الهاتف|IMEI|وقت الاستلام|وقت التسليم|حالة الاستلام|التكلفة المتوقعة|تم اختبار|ملحقات اضافية|ملحقات إضافية|ملاحظات المستلم|تعليق العميل|الشروط)';
+
+      function grab(labelPattern, multiline = false) {
+        const flags = multiline ? 'is' : 'i';
+        const re = multiline
+          ? new RegExp('(?:' + labelPattern + ')\\s*[:：]?\\s*(.*?)(?=\\n\\s*' + stopLabels + '\\s*[:：]?|$)', flags)
+          : new RegExp('(?:' + labelPattern + ')\\s*[:：]\\s*([^\\n]*)', flags);
+        const m = normalized.match(re);
+        return m ? m[1].trim() : '';
+      }
+
+      result.customerName = grab('أسم العميل|اسم العميل');
+      result.phone = grab('رقم الهاتف|التليفون|الموبايل').replace(/\s+/g, '');
+      if (!result.phone) {
+        const phoneMatch = normalized.match(/\b(01[0125]\d{8})\b/);
+        if (phoneMatch) result.phone = phoneMatch[1];
+      }
+      result.phoneModel = grab('موديل الهاتف|الموديل|الجهاز');
+      result.imei = grab('IMEI|السيريال');
+      result.receivedAt = grab('وقت الاستلام|تاريخ الاستلام');
+      result.deliveryAt = grab('وقت التسليم|تاريخ التسليم');
+      result.condition = grab('حالة الاستلام|الحالة');
+      result.tested = grab('تم اختبار');
+      result.accessories = grab('ملحقات اضافية|ملحقات إضافية');
+      result.receiverNotes = grab('ملاحظات المستلم', true).replace(/\s+/g, ' ').trim();
+      result.customerComment = grab('تعليق العميل|الشكوى|العطل', true).replace(/\s+/g, ' ').trim();
+
+      const costRaw = grab('التكلفة المتوقعة|التكلفة|السعر');
+      if (costRaw) {
+        const numMatch = costRaw.match(/(\d+(?:[.,]\d+)?)/);
+        if (numMatch) result.cost = numMatch[1].replace(',', '.');
+        const payMatch = costRaw.match(/[-–]\s*(.+)$/);
+        if (payMatch) {
+          result.paymentMethod = payMatch[1].trim();
+        } else if (/كاش|cash/i.test(costRaw)) {
+          result.paymentMethod = 'كاش';
+        } else if (/فيزا|visa|card|بطاقة/i.test(costRaw)) {
+          result.paymentMethod = 'فيزا';
+        }
+      }
+
+      return result;
+    }
+
+    function fillForm(data) {
+      FIELDS.forEach(field => {
+        const input = document.getElementById(field);
+        if (input && data[field] !== undefined) {
+          input.value = data[field];
+        }
+      });
+    }
+
+    function resetForm() {
+      document.getElementById('receiptForm').reset();
+      document.getElementById('editingId').value = '';
+      document.getElementById('formHeading').textContent = '٢. مراجعة وحفظ بيانات الإيصال';
+      document.getElementById('saveBtn').textContent = 'حفظ الإيصال';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+    }
+
+    function getFilteredRecords() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      if (!q) return records;
+      return records.filter(r =>
+        [r.deviceId, r.customerName, r.phone, r.branch, r.customerComment, r.receiverNotes, r.phoneModel]
+          .some(v => String(v || '').toLowerCase().includes(q))
+      );
+    }
+
+    function render() {
+      const tbody = document.getElementById('recordsBody');
+      const emptyState = document.getElementById('emptyState');
+      const filtered = getFilteredRecords();
+
+      document.getElementById('kpiCount').textContent = records.length;
+      const totalCost = records.reduce((sum, r) => sum + (parseFloat(r.cost) || 0), 0);
+      document.getElementById('kpiTotalCost').textContent = totalCost.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const uniqueBranches = new Set(records.map(r => (r.branch || '').trim()).filter(Boolean));
+      document.getElementById('kpiBranches').textContent = uniqueBranches.size;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="border-b border-[var(--card-border)] hover:bg-[var(--content)] transition">
+          <td class="p-3 font-mono text-xs whitespace-nowrap">${escapeHtml(r.deviceId)}</td>
+          <td class="p-3 font-medium whitespace-nowrap">${escapeHtml(r.customerName)}</td>
+          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.phone)}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.branch || '—')}</td>
+          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.receivedAt || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.condition || '—')}</td>
+          <td class="p-3 text-xs tabular-nums whitespace-nowrap font-semibold">
+            ${r.cost ? `${escapeHtml(r.cost)} ج` : '—'}
+            ${r.paymentMethod ? `<span class="text-[var(--muted-foreground)] font-normal"> (${escapeHtml(r.paymentMethod)})</span>` : ''}
+          </td>
+          <td class="p-3 text-xs max-w-[180px] truncate" title="${escapeHtml(r.customerComment)}">${escapeHtml(r.customerComment || '—')}</td>
+          <td class="p-3 text-center whitespace-nowrap">
+            <button type="button" data-action="edit" data-id="${escapeHtml(r.id)}"
+              class="text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer ml-1">تعديل</button>
+            <button type="button" data-action="delete" data-id="${escapeHtml(r.id)}"
+              class="text-xs px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--background)] cursor-pointer">حذف</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function exportToExcelXls() {
+      if (records.length === 0) {
+        showToast('لا توجد إيصالات محفوظة للتصدير.', true);
+        return;
+      }
+
+      const headers = [
+        'رقم الإيصال (Device ID)', 'الفرع', 'اسم العميل', 'رقم الهاتف',
+        'موديل الهاتف', 'IMEI', 'وقت الاستلام', 'وقت التسليم',
+        'حالة الاستلام', 'التكلفة المتوقعة (جنيه)', 'طريقة الدفع',
+        'تم اختبار', 'ملحقات إضافية', 'تعليق العميل', 'ملاحظات المستلم'
+      ];
+
+      const rowsHtml = records.map(r => `
+        <tr>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.deviceId)}</td>
+          <td>${escapeHtml(r.branch)}</td>
+          <td>${escapeHtml(r.customerName)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.phone)}</td>
+          <td>${escapeHtml(r.phoneModel)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.imei)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.receivedAt)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.deliveryAt)}</td>
+          <td>${escapeHtml(r.condition)}</td>
+          <td>${escapeHtml(r.cost)}</td>
+          <td>${escapeHtml(r.paymentMethod)}</td>
+          <td>${escapeHtml(r.tested)}</td>
+          <td>${escapeHtml(r.accessories)}</td>
+          <td>${escapeHtml(r.customerComment)}</td>
+          <td>${escapeHtml(r.receiverNotes)}</td>
+        </tr>
+      `).join('');
+
+      const html = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="UTF-8" />
+          <!--[if gte mso 9]><xml>
+            <x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>
+              <x:Name>إيصالات الصيانة</x:Name>
+              <x:WorksheetOptions>
+                <x:DisplayRightToLeft/>
+                <x:Selected/>
+              </x:WorksheetOptions>
+            </x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook>
+          </xml><![endif]-->
+          <style>
+            table { border-collapse: collapse; direction: rtl; font-family: Arial, Tahoma, sans-serif; font-size: 12pt; }
+            th { background-color: #1f2937; color: #ffffff; font-weight: bold; border: 1px solid #d1d5db; padding: 8px; }
+            td { border: 1px solid #d1d5db; padding: 6px; vertical-align: top; }
+          </style>
+        </head>
+        <body>
+          <table>
+            <thead>
+              <tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `receipts-${dateStr}.xls`);
+      showToast(`تم تصدير ${records.length} إيصال إلى ملف Excel (.xls) بنجاح.`);
+    }
+
+    function exportToCsv() {
+      if (records.length === 0) {
+        showToast('لا توجد إيصالات محفوظة للتصدير.', true);
+        return;
+      }
+
+      const headers = [
+        'رقم الإيصال', 'الفرع', 'اسم العميل', 'رقم الهاتف',
+        'موديل الهاتف', 'IMEI', 'وقت الاستلام', 'وقت التسليم',
+        'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
+        'تم اختبار', 'ملحقات إضافية', 'تعليق العميل', 'ملاحظات المستلم'
+      ];
+
+      const csvCell = (val, forceText = false) => {
+        const s = String(val ?? '').replace(/\r?\n/g, ' ');
+        const content = forceText && s ? `="${s.replace(/"/g, '""')}"` : `"${s.replace(/"/g, '""')}"`;
+        return content;
+      };
+
+      const lines = [
+        headers.map(h => csvCell(h)).join(','),
+        ...records.map(r => [
+          csvCell(r.deviceId, true),
+          csvCell(r.branch),
+          csvCell(r.customerName),
+          csvCell(r.phone, true),
+          csvCell(r.phoneModel),
+          csvCell(r.imei, true),
+          csvCell(r.receivedAt, true),
+          csvCell(r.deliveryAt, true),
+          csvCell(r.condition),
+          csvCell(r.cost),
+          csvCell(r.paymentMethod),
+          csvCell(r.tested),
+          csvCell(r.accessories),
+          csvCell(r.customerComment),
+          csvCell(r.receiverNotes)
+        ].join(','))
+      ];
+
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `receipts-${dateStr}.csv`);
+      showToast(`تم تصدير ${records.length} إيصال إلى ملف CSV بنجاح.`);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // Event Listeners
+    document.getElementById('loadSampleTextBtn').addEventListener('click', () => {
+      document.getElementById('rawText').value = SAMPLE_RAW_TEXT;
+      showToast('تم تحميل نص الإيصال المرفق، اضغط "استخراج البيانات للحقول".');
+    });
+
+    document.getElementById('parseBtn').addEventListener('click', () => {
+      const text = document.getElementById('rawText').value.trim();
+      if (!text) {
+        showToast('الرجاء لصق نص الإيصال أولاً.', true);
+        return;
+      }
+      const parsed = parseReceiptText(text);
+      fillForm(parsed);
+      const foundCount = Object.values(parsed).filter(Boolean).length;
+      showToast(`تم استخراج ${foundCount} حقل من النص. راجع البيانات ثم اضغط "حفظ الإيصال".`);
+    });
+
+    document.getElementById('clearRawBtn').addEventListener('click', () => {
+      document.getElementById('rawText').value = '';
+    });
+
+    function previewImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('الرجاء اختيار ملف صورة صالح.', true);
+        return;
+      }
+      const box = document.getElementById('imagePreviewBox');
+      const reader = new FileReader();
+      reader.onload = () => {
+        box.innerHTML = `<img src="${reader.result}" alt="صورة الإيصال" class="max-h-[420px] w-auto rounded-lg object-contain mx-auto" />`;
+        showToast('تم تحميل معاينة الصورة بنجاح.');
+      };
+      reader.onerror = () => {
+        showToast('تعذر قراءة ملف الصورة.', true);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    document.getElementById('imageInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) previewImageFile(file);
+    });
+
+    const imagePreviewBox = document.getElementById('imagePreviewBox');
+    ['dragenter', 'dragover'].forEach(evtName => {
+      imagePreviewBox.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        imagePreviewBox.classList.add('border-[var(--primary)]');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evtName => {
+      imagePreviewBox.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        imagePreviewBox.classList.remove('border-[var(--primary)]');
+      });
+    });
+    imagePreviewBox.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) previewImageFile(file);
+    });
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            previewImageFile(file);
+            break;
+          }
+        }
+      }
+    });
+
+    document.getElementById('receiptForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editingId = document.getElementById('editingId').value;
+      const entry = {
+        id: editingId || ('rcpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+        savedAt: new Date().toISOString()
+      };
+      FIELDS.forEach(field => {
+        entry[field] = document.getElementById(field).value.trim();
+      });
+
+      if (editingId) {
+        records = records.map(r => r.id === editingId ? entry : r);
+        showToast('تم تحديث بيانات الإيصال بنجاح.');
+      } else {
+        records.unshift(entry);
+        showToast('تم حفظ الإيصال الجديد بنجاح.');
+      }
+
+      persistRecords();
+      resetForm();
+      render();
+    });
+
+    document.getElementById('resetFormBtn').addEventListener('click', resetForm);
+    document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('exportXlsBtn').addEventListener('click', exportToExcelXls);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (records.length === 0) return;
+      if (confirm('هل أنت متأكد من حذف جميع الإيصالات المحفوظة؟')) {
+        records = [];
+        persistRecords();
+        resetForm();
+        render();
+        showToast('تم حذف جميع الإيصالات.');
+      }
+    });
+
+    document.getElementById('recordsBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+
+      if (action === 'edit') {
+        const record = records.find(r => r.id === id);
+        if (!record) return;
+        document.getElementById('editingId').value = record.id;
+        fillForm(record);
+        document.getElementById('formHeading').textContent = `تعديل الإيصال: ${record.deviceId}`;
+        document.getElementById('saveBtn').textContent = 'تحديث الإيصال';
+        document.getElementById('cancelEditBtn').classList.remove('hidden');
+        document.getElementById('receiptForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (action === 'delete') {
+        if (confirm('هل تريد حذف هذا الإيصال؟')) {
+          records = records.filter(r => r.id !== id);
+          persistRecords();
+          render();
+          showToast('تم حذف الإيصال.');
+        }
+      }
+    });
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
