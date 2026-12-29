@@ -68,6 +68,50 @@
       </div>
     </header>
 
+    <!-- MongoDB Sync Panel -->
+    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold">قاعدة البيانات (MongoDB)</span>
+          <span id="dbStatusBadge"
+            class="text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">
+            محلي فقط (localStorage)
+          </span>
+        </div>
+        <button id="toggleDbPanelBtn" type="button"
+          class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+          إعدادات الربط
+        </button>
+      </div>
+      <div id="dbPanelBody" class="hidden space-y-3 pt-2 border-t border-[var(--card-border)]">
+        <p class="text-xs text-[var(--muted-foreground)]">
+          يتم الربط مع نفس قاعدة بيانات <strong>dashboard-store</strong> و<strong>store</strong> داخل مجموعة مخصصة لهذا المشروع (<code>receipt_records</code>) عبر رابط API ومفتاح سري يُحفظ داخل متصفحك فقط.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="dbApiUrl" class="block text-xs text-[var(--muted-foreground)] mb-1">رابط API (Endpoint URL)</label>
+            <input id="dbApiUrl" type="url" dir="ltr" placeholder="https://your-dashboard.vercel.app/api/v1/receipts"
+              class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="dbApiKey" class="block text-xs text-[var(--muted-foreground)] mb-1">مفتاح API (x-api-key)</label>
+            <input id="dbApiKey" type="password" dir="ltr" placeholder="dk_live_..."
+              class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="dbSyncBtn" type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            جلب ومزامنة من القاعدة
+          </button>
+          <button id="dbPushAllBtn" type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+            رفع السجل المحلي للقاعدة
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Summary KPIs -->
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
@@ -274,6 +318,52 @@ hXLc1775664630
               class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
           </div>
 
+          <!-- Manual Fields Section -->
+          <div class="pt-3 border-t border-[var(--card-border)] space-y-3">
+            <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">بيانات المتابعة والصيانة (إدخال يدوي)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="deviceStatus" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الجهاز</label>
+                <select id="deviceStatus"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+                  <option value="">— اختر حالة الجهاز —</option>
+                  <option value="جاري العمل عليه">جاري العمل عليه</option>
+                  <option value="منتهي ولم يتم التسليم">منتهي ولم يتم التسليم</option>
+                  <option value="منتهي وتم التسليم">منتهي وتم التسليم</option>
+                  <option value="رفض من قبل العميل">رفض من قبل العميل</option>
+                  <option value="رفض من قبل مركز الصيانه">رفض من قبل مركز الصيانه</option>
+                </select>
+              </div>
+              <div>
+                <label for="color" class="block text-xs text-[var(--muted-foreground)] mb-1">اللون</label>
+                <input id="color" type="text" placeholder="مثال: أسود / أزرق"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div>
+                <label for="finalCost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة النهائية (جنيه)</label>
+                <input id="finalCost" type="number" min="0" step="0.01" placeholder="مثال: 2350"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="technician" class="block text-xs text-[var(--muted-foreground)] mb-1">الفني</label>
+                <input id="technician" type="text" placeholder="اسم الفني المسؤول"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div>
+                <label for="actualDeliveryDate" class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ التسليم</label>
+                <input id="actualDeliveryDate" type="date" dir="ltr"
+                  class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="repairedItems" class="block text-xs text-[var(--muted-foreground)] mb-1">ما تم إصلاحه</label>
+                <input id="repairedItems" type="text" placeholder="مثال: تغيير بطارية أصلية"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+            </div>
+          </div>
+
           <div class="flex flex-wrap items-center gap-2 pt-2">
             <button id="saveBtn" type="submit"
               class="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
@@ -292,11 +382,11 @@ hXLc1775664630
     <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 class="text-sm font-semibold">٣. السجل المحفوظ محلياً</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">تُحفظ البيانات تلقائياً في المتصفح (localStorage) وتظهر كلها عند التصدير إلى Excel.</p>
+          <h2 class="text-sm font-semibold">٣. السجل المحفوظ</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">تُحفظ البيانات محلياً في المتصفح وتُزامَن تلقائياً مع MongoDB عند تفعيل الربط.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <input id="searchInput" type="search" placeholder="ابحث بالاسم، الهاتف، الكود..."
+          <input id="searchInput" type="search" placeholder="ابحث بالاسم، الهاتف، الكود، الفني..."
             class="w-full sm:w-64 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
           <button id="clearAllBtn" type="button"
             class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:bg-[var(--content)] transition cursor-pointer">
@@ -306,17 +396,19 @@ hXLc1775664630
       </div>
 
       <div class="overflow-x-auto rounded-lg border border-[var(--card-border)]">
-        <table class="w-full text-sm text-right border-collapse min-w-[780px]">
+        <table class="w-full text-sm text-right border-collapse min-w-[1100px]">
           <thead class="bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
             <tr>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">رقم الإيصال</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">اسم العميل</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">الهاتف</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">اللون</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفرع</th>
-              <th class="p-3 font-semibold border-b border-[var(--card-border)]">وقت الاستلام</th>
-              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الحالة</th>
-              <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة</th>
-              <th class="p-3 font-semibold border-b border-[var(--card-border)]">تعليق العميل</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">حالة الجهاز</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">ما تم إصلاحه</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفني</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة النهائية</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">تاريخ التسليم</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)] text-center">إجراءات</th>
             </tr>
           </thead>
@@ -347,6 +439,12 @@ hXLc1775664630
       cost: '2350',
       paymentMethod: 'كاش',
       customerComment: 'بطاريه',
+      deviceStatus: 'جاري العمل عليه',
+      color: '',
+      finalCost: '',
+      technician: '',
+      actualDeliveryDate: '',
+      repairedItems: '',
       savedAt: new Date().toISOString()
     };
 
@@ -365,8 +463,35 @@ IMEI: 0
     const FIELDS = [
       'deviceId', 'branch', 'customerName', 'phone', 'phoneModel', 'imei',
       'receivedAt', 'deliveryAt', 'condition', 'cost', 'paymentMethod',
-      'customerComment'
+      'customerComment', 'deviceStatus', 'color', 'finalCost',
+      'technician', 'actualDeliveryDate', 'repairedItems'
     ];
+
+    function getStatusStyle(status) {
+      const s = String(status || '').trim();
+      if (s === 'منتهي ولم يتم التسليم' || s === 'منتهي وتم التسليم') {
+        return {
+          bg: '#dcfce7', text: '#166534', border: '#86efac',
+          excelBg: '#DCFCE7', excelColor: '#166534'
+        };
+      }
+      if (s === 'جاري العمل عليه') {
+        return {
+          bg: '#ffedd5', text: '#9a3412', border: '#fdba74',
+          excelBg: '#FFEDD5', excelColor: '#9A3412'
+        };
+      }
+      if (s === 'رفض من قبل العميل' || s === 'رفض من قبل مركز الصيانه') {
+        return {
+          bg: '#fee2e2', text: '#991b1b', border: '#fca5a5',
+          excelBg: '#FEE2E2', excelColor: '#991B1B'
+        };
+      }
+      return {
+        bg: 'transparent', text: 'inherit', border: 'var(--border)',
+        excelBg: '#FFFFFF', excelColor: '#111827'
+      };
+    }
 
     let records = loadRecords();
     let toastTimer = null;
@@ -594,8 +719,10 @@ IMEI: 0
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
       if (!q) return records;
       return records.filter(r =>
-        [r.deviceId, r.customerName, r.phone, r.branch, r.customerComment, r.phoneModel]
-          .some(v => String(v || '').toLowerCase().includes(q))
+        [
+          r.deviceId, r.customerName, r.phone, r.branch, r.customerComment,
+          r.phoneModel, r.deviceStatus, r.color, r.technician, r.repairedItems
+        ].some(v => String(v || '').toLowerCase().includes(q))
       );
     }
 
@@ -605,7 +732,7 @@ IMEI: 0
       const filtered = getFilteredRecords();
 
       document.getElementById('kpiCount').textContent = records.length;
-      const totalCost = records.reduce((sum, r) => sum + (parseFloat(r.cost) || 0), 0);
+      const totalCost = records.reduce((sum, r) => sum + (parseFloat(r.finalCost || r.cost) || 0), 0);
       document.getElementById('kpiTotalCost').textContent = totalCost.toLocaleString('en-US', { maximumFractionDigits: 2 });
       const uniqueBranches = new Set(records.map(r => (r.branch || '').trim()).filter(Boolean));
       document.getElementById('kpiBranches').textContent = uniqueBranches.size;
@@ -617,27 +744,33 @@ IMEI: 0
       }
 
       emptyState.classList.add('hidden');
-      tbody.innerHTML = filtered.map(r => `
+      tbody.innerHTML = filtered.map(r => {
+        const st = getStatusStyle(r.deviceStatus);
+        const statusBadge = r.deviceStatus
+          ? `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap" style="background-color:${st.bg};color:${st.text};border-color:${st.border};">${escapeHtml(r.deviceStatus)}</span>`
+          : '—';
+        return `
         <tr class="border-b border-[var(--card-border)] hover:bg-[var(--content)] transition">
           <td class="p-3 font-mono text-xs whitespace-nowrap">${escapeHtml(r.deviceId)}</td>
           <td class="p-3 font-medium whitespace-nowrap">${escapeHtml(r.customerName)}</td>
           <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.phone)}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.color || '—')}</td>
           <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.branch || '—')}</td>
-          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.receivedAt || '—')}</td>
-          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.condition || '—')}</td>
+          <td class="p-3 whitespace-nowrap">${statusBadge}</td>
+          <td class="p-3 text-xs max-w-[180px] truncate" title="${escapeHtml(r.repairedItems)}">${escapeHtml(r.repairedItems || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.technician || '—')}</td>
           <td class="p-3 text-xs tabular-nums whitespace-nowrap font-semibold">
-            ${r.cost ? `${escapeHtml(r.cost)} ج` : '—'}
-            ${r.paymentMethod ? `<span class="text-[var(--muted-foreground)] font-normal"> (${escapeHtml(r.paymentMethod)})</span>` : ''}
+            ${r.finalCost ? `${escapeHtml(r.finalCost)} ج` : (r.cost ? `<span class="text-[var(--muted-foreground)] font-normal">${escapeHtml(r.cost)} ج (متوقع)</span>` : '—')}
           </td>
-          <td class="p-3 text-xs max-w-[180px] truncate" title="${escapeHtml(r.customerComment)}">${escapeHtml(r.customerComment || '—')}</td>
+          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.actualDeliveryDate || '—')}</td>
           <td class="p-3 text-center whitespace-nowrap">
             <button type="button" data-action="edit" data-id="${escapeHtml(r.id)}"
               class="text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer ml-1">تعديل</button>
             <button type="button" data-action="delete" data-id="${escapeHtml(r.id)}"
               class="text-xs px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--background)] cursor-pointer">حذف</button>
           </td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
     }
 
     function exportToExcelXls() {
@@ -648,18 +781,25 @@ IMEI: 0
 
       const headers = [
         'رقم الإيصال (Device ID)', 'الفرع', 'اسم العميل', 'رقم الهاتف',
-        'موديل الهاتف', 'IMEI', 'وقت الاستلام', 'وقت التسليم',
+        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام', 'وقت التسليم (المتوقع)',
         'حالة الاستلام', 'التكلفة المتوقعة (جنيه)', 'طريقة الدفع',
-        'تعليق العميل'
+        'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية (جنيه)',
+        'الفني', 'تاريخ التسليم الفعلي'
       ];
 
-      const rowsHtml = records.map(r => `
+      const rowsHtml = records.map(r => {
+        const st = getStatusStyle(r.deviceStatus);
+        const statusCellStyle = r.deviceStatus
+          ? `background-color:${st.excelBg};color:${st.excelColor};font-weight:bold;text-align:center;`
+          : '';
+        return `
         <tr>
           <td style="mso-number-format:'\\@';">${escapeHtml(r.deviceId)}</td>
           <td>${escapeHtml(r.branch)}</td>
           <td>${escapeHtml(r.customerName)}</td>
           <td style="mso-number-format:'\\@';">${escapeHtml(r.phone)}</td>
           <td>${escapeHtml(r.phoneModel)}</td>
+          <td>${escapeHtml(r.color)}</td>
           <td style="mso-number-format:'\\@';">${escapeHtml(r.imei)}</td>
           <td style="mso-number-format:'\\@';">${escapeHtml(r.receivedAt)}</td>
           <td style="mso-number-format:'\\@';">${escapeHtml(r.deliveryAt)}</td>
@@ -667,8 +807,13 @@ IMEI: 0
           <td>${escapeHtml(r.cost)}</td>
           <td>${escapeHtml(r.paymentMethod)}</td>
           <td>${escapeHtml(r.customerComment)}</td>
-        </tr>
-      `).join('');
+          <td style="${statusCellStyle}">${escapeHtml(r.deviceStatus)}</td>
+          <td>${escapeHtml(r.repairedItems)}</td>
+          <td>${escapeHtml(r.finalCost)}</td>
+          <td>${escapeHtml(r.technician)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.actualDeliveryDate)}</td>
+        </tr>`;
+      }).join('');
 
       const html = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -705,7 +850,7 @@ IMEI: 0
       const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadBlob(blob, `receipts-${dateStr}.xls`);
-      showToast(`تم تصدير ${records.length} إيصال إلى ملف Excel (.xls) بنجاح.`);
+      showToast(`تم تصدير ${records.length} إيصال إلى ملف Excel (.xls) بنجاح مع تلوين الحالات.`);
     }
 
     function exportToCsv() {
@@ -716,9 +861,10 @@ IMEI: 0
 
       const headers = [
         'رقم الإيصال', 'الفرع', 'اسم العميل', 'رقم الهاتف',
-        'موديل الهاتف', 'IMEI', 'وقت الاستلام', 'وقت التسليم',
+        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام', 'وقت التسليم (المتوقع)',
         'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
-        'تعليق العميل'
+        'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية',
+        'الفني', 'تاريخ التسليم الفعلي'
       ];
 
       const csvCell = (val, forceText = false) => {
@@ -735,13 +881,19 @@ IMEI: 0
           csvCell(r.customerName),
           csvCell(r.phone, true),
           csvCell(r.phoneModel),
+          csvCell(r.color),
           csvCell(r.imei, true),
           csvCell(r.receivedAt, true),
           csvCell(r.deliveryAt, true),
           csvCell(r.condition),
           csvCell(r.cost),
           csvCell(r.paymentMethod),
-          csvCell(r.customerComment)
+          csvCell(r.customerComment),
+          csvCell(r.deviceStatus),
+          csvCell(r.repairedItems),
+          csvCell(r.finalCost),
+          csvCell(r.technician),
+          csvCell(r.actualDeliveryDate, true)
         ].join(','))
       ];
 
@@ -1693,7 +1845,152 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       }
     });
 
-    document.getElementById('receiptForm').addEventListener('submit', (e) => {
+    // Live color styling for deviceStatus dropdown
+    const deviceStatusEl = document.getElementById('deviceStatus');
+    function syncDeviceStatusColor() {
+      const val = deviceStatusEl.value;
+      const st = getStatusStyle(val);
+      if (val) {
+        deviceStatusEl.style.backgroundColor = st.bg;
+        deviceStatusEl.style.color = st.text;
+        deviceStatusEl.style.borderColor = st.border;
+      } else {
+        deviceStatusEl.style.backgroundColor = '';
+        deviceStatusEl.style.color = '';
+        deviceStatusEl.style.borderColor = '';
+      }
+    }
+    deviceStatusEl.addEventListener('change', syncDeviceStatusColor);
+
+    const _origFillForm = fillForm;
+    fillForm = function(data) {
+      _origFillForm(data);
+      syncDeviceStatusColor();
+    };
+    const _origResetForm = resetForm;
+    resetForm = function() {
+      _origResetForm();
+      syncDeviceStatusColor();
+    };
+
+    // MongoDB Sync (via dashboard-store /api/v1/receipts)
+    const DB_URL_STORAGE = 'deepfix_db_api_url';
+    const DB_KEY_STORAGE = 'deepfix_db_api_key';
+    const dbStatusBadge = document.getElementById('dbStatusBadge');
+    const toggleDbPanelBtn = document.getElementById('toggleDbPanelBtn');
+    const dbPanelBody = document.getElementById('dbPanelBody');
+    const dbApiUrlEl = document.getElementById('dbApiUrl');
+    const dbApiKeyEl = document.getElementById('dbApiKey');
+    const dbSyncBtn = document.getElementById('dbSyncBtn');
+    const dbPushAllBtn = document.getElementById('dbPushAllBtn');
+
+    try {
+      dbApiUrlEl.value = localStorage.getItem(DB_URL_STORAGE) || '';
+      dbApiKeyEl.value = localStorage.getItem(DB_KEY_STORAGE) || '';
+    } catch {}
+
+    function getDbConfig() {
+      const url = dbApiUrlEl.value.trim().replace(/\/+$/, '');
+      const key = dbApiKeyEl.value.trim();
+      return { url, key, enabled: Boolean(url && key) };
+    }
+
+    function setDbBadge(text, state) {
+      dbStatusBadge.textContent = text;
+      if (state === 'connected') {
+        dbStatusBadge.style.backgroundColor = '#dcfce7';
+        dbStatusBadge.style.color = '#166534';
+        dbStatusBadge.style.borderColor = '#86efac';
+      } else if (state === 'error') {
+        dbStatusBadge.style.backgroundColor = '#fee2e2';
+        dbStatusBadge.style.color = '#991b1b';
+        dbStatusBadge.style.borderColor = '#fca5a5';
+      } else {
+        dbStatusBadge.style.backgroundColor = '';
+        dbStatusBadge.style.color = '';
+        dbStatusBadge.style.borderColor = '';
+      }
+    }
+
+    toggleDbPanelBtn.addEventListener('click', () => {
+      dbPanelBody.classList.toggle('hidden');
+    });
+    dbApiUrlEl.addEventListener('input', () => {
+      try { localStorage.setItem(DB_URL_STORAGE, dbApiUrlEl.value.trim()); } catch {}
+      setDbBadge(getDbConfig().enabled ? 'جاهز للمزامنة' : 'محلي فقط (localStorage)', 'idle');
+    });
+    dbApiKeyEl.addEventListener('input', () => {
+      try { localStorage.setItem(DB_KEY_STORAGE, dbApiKeyEl.value.trim()); } catch {}
+      setDbBadge(getDbConfig().enabled ? 'جاهز للمزامنة' : 'محلي فقط (localStorage)', 'idle');
+    });
+
+    async function dbRequest(pathSuffix, options = {}) {
+      const { url, key, enabled } = getDbConfig();
+      if (!enabled) throw new Error('لم يتم إعداد رابط ومفتاح قاعدة البيانات.');
+      const res = await fetch(`${url}${pathSuffix}`, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          ...(options.headers || {})
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || `خطأ من الخادم (${res.status})`);
+      }
+      return data;
+    }
+
+    async function syncFromDatabase(silent = false) {
+      if (!getDbConfig().enabled) return;
+      try {
+        const data = await dbRequest('');
+        if (Array.isArray(data.records)) {
+          records = data.records.map(r => ({
+            ...r,
+            id: r.id || r._id || ('rcpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6))
+          }));
+          persistRecords();
+          render();
+          setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+          if (!silent) showToast(`تمت المزامنة وجلب ${records.length} إيصال من MongoDB.`);
+        }
+      } catch (err) {
+        console.error(err);
+        setDbBadge('خطأ في الاتصال بالقاعدة', 'error');
+        if (!silent) showToast(`تعذر الاتصال بـ MongoDB: ${err.message}`, true);
+      }
+    }
+
+    dbSyncBtn.addEventListener('click', () => syncFromDatabase(false));
+
+    dbPushAllBtn.addEventListener('click', async () => {
+      if (!getDbConfig().enabled) {
+        showToast('أدخل رابط API ومفتاح API أولاً.', true);
+        return;
+      }
+      if (records.length === 0) {
+        showToast('لا توجد إيصالات محلية لرفعها.', true);
+        return;
+      }
+      try {
+        let ok = 0;
+        for (const r of records) {
+          await dbRequest('', { method: 'POST', body: JSON.stringify(r) });
+          ok++;
+        }
+        setDbBadge(`متصل بـ MongoDB (${ok})`, 'connected');
+        showToast(`تم رفع ${ok} إيصال إلى مجموعة receipt_records في MongoDB.`);
+        await syncFromDatabase(true);
+      } catch (err) {
+        console.error(err);
+        setDbBadge('خطأ في الرفع للقاعدة', 'error');
+        showToast(`فشل رفع السجلات إلى MongoDB: ${err.message}`, true);
+      }
+    });
+
+    document.getElementById('receiptForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const editingId = document.getElementById('editingId').value;
       const entry = {
@@ -1706,15 +2003,41 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
 
       if (editingId) {
         records = records.map(r => r.id === editingId ? entry : r);
-        showToast('تم تحديث بيانات الإيصال بنجاح.');
       } else {
         records.unshift(entry);
-        showToast('تم حفظ الإيصال الجديد بنجاح.');
       }
-
       persistRecords();
       resetForm();
       render();
+
+      if (getDbConfig().enabled) {
+        try {
+          if (editingId && !editingId.startsWith('sample-')) {
+            await dbRequest(`/${encodeURIComponent(editingId)}`, {
+              method: 'PUT',
+              body: JSON.stringify(entry)
+            });
+          } else {
+            const saved = await dbRequest('', {
+              method: 'POST',
+              body: JSON.stringify(entry)
+            });
+            if (saved?.record?._id) {
+              records = records.map(r => r.id === entry.id ? { ...r, id: saved.record._id, _id: saved.record._id } : r);
+              persistRecords();
+              render();
+            }
+          }
+          setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+          showToast(editingId ? 'تم تحديث الإيصال محلياً وفي MongoDB.' : 'تم حفظ الإيصال محلياً وفي MongoDB.');
+        } catch (err) {
+          console.error(err);
+          setDbBadge('محفوظ محلياً (تعذر الحفظ بالقاعدة)', 'error');
+          showToast(`تم الحفظ محلياً، ولكن تعذر الحفظ في MongoDB: ${err.message}`, true);
+        }
+      } else {
+        showToast(editingId ? 'تم تحديث بيانات الإيصال بنجاح.' : 'تم حفظ الإيصال الجديد بنجاح.');
+      }
     });
 
     document.getElementById('resetFormBtn').addEventListener('click', resetForm);
@@ -1725,16 +2048,16 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
 
     document.getElementById('clearAllBtn').addEventListener('click', () => {
       if (records.length === 0) return;
-      if (confirm('هل أنت متأكد من حذف جميع الإيصالات المحفوظة؟')) {
+      if (confirm('هل أنت متأكد من حذف جميع الإيصالات المحفوظة محلياً؟ (لن يُحذف ما تم حفظه في MongoDB إلا بحذف كل سجل)')) {
         records = [];
         persistRecords();
         resetForm();
         render();
-        showToast('تم حذف جميع الإيصالات.');
+        showToast('تم حذف جميع الإيصالات المحلية.');
       }
     });
 
-    document.getElementById('recordsBody').addEventListener('click', (e) => {
+    document.getElementById('recordsBody').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
       const id = btn.dataset.id;
@@ -1754,13 +2077,28 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
           records = records.filter(r => r.id !== id);
           persistRecords();
           render();
-          showToast('تم حذف الإيصال.');
+          if (getDbConfig().enabled && !String(id).startsWith('sample-')) {
+            try {
+              await dbRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+              showToast('تم حذف الإيصال محلياً ومن MongoDB.');
+            } catch (err) {
+              console.error(err);
+              showToast(`تم الحذف محلياً، ولكن تعذر الحذف من MongoDB: ${err.message}`, true);
+            }
+          } else {
+            showToast('تم حذف الإيصال.');
+          }
         }
       }
     });
 
-    // Initial render
+    // Initial render & auto-sync if configured
     render();
+    if (getDbConfig().enabled) {
+      setDbBadge('جاري الاتصال...', 'idle');
+      syncFromDatabase(true);
+    }
   </script>
 </body>
 </html>
