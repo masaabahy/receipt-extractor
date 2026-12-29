@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مستخرج بيانات الإيصالات</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --background: #f8fafc;
@@ -91,45 +92,12 @@
     <!-- Main Content: Extractor & Form -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-      <!-- Right Column (in RTL): Input Tools (Smart Paste + Image Preview) -->
+      <!-- Right Column (in RTL): Input Tools (Image OCR + Smart Paste) -->
       <section class="lg:col-span-5 space-y-4">
-        <!-- Smart Paste Extractor -->
+        <!-- Image Upload & OCR -->
         <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">١. استخراج تلقائي من النص</h2>
-            <button id="loadSampleTextBtn" type="button"
-              class="text-xs text-[var(--link)] hover:underline cursor-pointer">
-              تحميل نص الإيصال المرفق
-            </button>
-          </div>
-          <p class="text-xs text-[var(--muted-foreground)]">
-            انسخ النص من صفحة الإيصال أو من تطبيق قراءة النصوص (OCR) والصقه هنا ليتم توزيع الحقول تلقائياً.
-          </p>
-          <textarea id="rawText" rows="7"
-            placeholder="مثال:
-Obour ( golf 1 ) Branch
-hXLc1775664630
-أسم العميل: علا وجدي
-رقم الهاتف: 01013872911
-التكلفة المتوقعة: 2350 جنيه - كاش
-..."
-            class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
-          <div class="flex items-center gap-2">
-            <button id="parseBtn" type="button"
-              class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
-              استخراج البيانات للحقول
-            </button>
-            <button id="clearRawBtn" type="button"
-              class="px-3 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
-              مسح
-            </button>
-          </div>
-        </div>
-
-        <!-- Optional Image Preview -->
-        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">معاينة صورة الإيصال (اختياري)</h2>
+            <h2 class="text-sm font-semibold">١. ارفع صورة الإيصال واستخرج البيانات</h2>
             <div class="relative inline-flex items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
               <span class="text-xs px-3 py-1.5 text-[var(--foreground)] pointer-events-none">اختر صورة</span>
               <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/*"
@@ -142,9 +110,55 @@ hXLc1775664630
             <p class="text-xs text-[var(--muted-foreground)]">
               اختر صورة الإيصال، أو اسحبها وأفلتها هنا، أو الصقها بـ <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>.
             </p>
-            <p class="text-xs text-[var(--muted-foreground)]">
-              في حال لم يفتح اختيار الملفات داخل نافذة المعاينة، يمكنك فتح ملف HTML مباشرةً في المتصفح (Chrome / Edge / Safari).
-            </p>
+          </div>
+          <button id="ocrBtn" type="button" disabled
+            class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
+            استخراج النص من الصورة تلقائياً (OCR)
+          </button>
+          <div id="ocrProgressWrap" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+              <span id="ocrStatus">جاري تجهيز محرك القراءة...</span>
+              <span id="ocrPercent" class="tabular-nums font-mono">0%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">
+              <div id="ocrProgressBar" class="h-full bg-[var(--primary)] transition-all duration-200" style="width: 0%;"></div>
+            </div>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            أول مرة قد تستغرق بضع ثوانٍ لتحميل حزمة اللغة العربية والإنجليزية. يمكنك مراجعة أي حقل بعد الاستخراج قبل الحفظ.
+          </p>
+        </div>
+
+        <!-- Smart Paste Extractor -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">أو: لصق النص / مراجعة النص المستخرج</h2>
+            <button id="loadSampleTextBtn" type="button"
+              class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+              تحميل نص الإيصال المرفق
+            </button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            يظهر هنا النص المقروء من الصورة تلقائياً، أو يمكنك لصق نص الإيصال يدوياً والضغط على توزيع الحقول.
+          </p>
+          <textarea id="rawText" rows="6"
+            placeholder="مثال:
+Obour ( golf 1 ) Branch
+hXLc1775664630
+أسم العميل: علا وجدي
+رقم الهاتف: 01013872911
+التكلفة المتوقعة: 2350 جنيه - كاش
+..."
+            class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
+          <div class="flex items-center gap-2">
+            <button id="parseBtn" type="button"
+              class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">
+              توزيع النص على الحقول
+            </button>
+            <button id="clearRawBtn" type="button"
+              class="px-3 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              مسح
+            </button>
           </div>
         </div>
       </section>
@@ -670,6 +684,13 @@ IMEI: 0
       document.getElementById('rawText').value = '';
     });
 
+    let currentImageDataUrl = null;
+    const ocrBtn = document.getElementById('ocrBtn');
+    const ocrProgressWrap = document.getElementById('ocrProgressWrap');
+    const ocrStatus = document.getElementById('ocrStatus');
+    const ocrPercent = document.getElementById('ocrPercent');
+    const ocrProgressBar = document.getElementById('ocrProgressBar');
+
     function previewImageFile(file) {
       if (!file || !file.type.startsWith('image/')) {
         showToast('الرجاء اختيار ملف صورة صالح.', true);
@@ -678,14 +699,78 @@ IMEI: 0
       const box = document.getElementById('imagePreviewBox');
       const reader = new FileReader();
       reader.onload = () => {
+        currentImageDataUrl = reader.result;
         box.innerHTML = `<img src="${reader.result}" alt="صورة الإيصال" class="max-h-[420px] w-auto rounded-lg object-contain mx-auto" />`;
-        showToast('تم تحميل معاينة الصورة بنجاح.');
+        ocrBtn.disabled = false;
+        ocrProgressWrap.classList.add('hidden');
+        showToast('تم تحميل الصورة. اضغط "استخراج النص من الصورة تلقائياً (OCR)".');
       };
       reader.onerror = () => {
         showToast('تعذر قراءة ملف الصورة.', true);
       };
       reader.readAsDataURL(file);
     }
+
+    async function runOcrOnImage() {
+      if (!currentImageDataUrl) {
+        showToast('الرجاء اختيار صورة أولاً.', true);
+        return;
+      }
+      if (typeof Tesseract === 'undefined') {
+        showToast('تعذر تحميل محرك القراءة (Tesseract.js). تأكد من اتصال الإنترنت وأعد تحميل الصفحة.', true);
+        return;
+      }
+
+      ocrBtn.disabled = true;
+      ocrBtn.textContent = 'جاري استخراج النص من الصورة...';
+      ocrProgressWrap.classList.remove('hidden');
+      ocrStatus.textContent = 'جاري تحميل محرك القراءة وحزمة اللغة...';
+      ocrPercent.textContent = '0%';
+      ocrProgressBar.style.width = '0%';
+
+      try {
+        const result = await Tesseract.recognize(currentImageDataUrl, 'ara+eng', {
+          logger: (m) => {
+            if (typeof m.progress === 'number') {
+              const pct = Math.round(m.progress * 100);
+              ocrPercent.textContent = pct + '%';
+              ocrProgressBar.style.width = pct + '%';
+            }
+            if (m.status === 'recognizing text') {
+              ocrStatus.textContent = 'جاري قراءة النص من الصورة...';
+            } else if (m.status === 'loading language traineddata') {
+              ocrStatus.textContent = 'جاري تحميل اللغة العربية والإنجليزية...';
+            } else if (m.status === 'initializing api') {
+              ocrStatus.textContent = 'جاري تهيئة المحرك...';
+            }
+          }
+        });
+
+        const text = (result?.data?.text || '').trim();
+        document.getElementById('rawText').value = text;
+
+        if (!text) {
+          showToast('لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح أو الصق النص يدوياً.', true);
+        } else {
+          const parsed = parseReceiptText(text);
+          fillForm(parsed);
+          const foundCount = Object.values(parsed).filter(Boolean).length;
+          ocrStatus.textContent = 'اكتملت القراءة بنجاح!';
+          ocrPercent.textContent = '100%';
+          ocrProgressBar.style.width = '100%';
+          showToast(`تمت قراءة الصورة واستخراج ${foundCount} حقل تلقائياً! راجع الحقول ثم اضغط "حفظ الإيصال".`);
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.', true);
+        ocrStatus.textContent = 'حدث خطأ أثناء القراءة.';
+      } finally {
+        ocrBtn.disabled = false;
+        ocrBtn.textContent = 'استخراج النص من الصورة تلقائياً (OCR)';
+      }
+    }
+
+    ocrBtn.addEventListener('click', runOcrOnImage);
 
     document.getElementById('imageInput').addEventListener('change', (e) => {
       const file = e.target.files?.[0];
