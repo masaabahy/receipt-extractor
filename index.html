@@ -111,6 +111,14 @@
               اختر صورة الإيصال، أو اسحبها وأفلتها هنا، أو الصقها بـ <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>.
             </p>
           </div>
+          <div class="flex items-center gap-2">
+            <label for="ocrLang" class="text-xs text-[var(--muted-foreground)] whitespace-nowrap">لغة القراءة:</label>
+            <select id="ocrLang"
+              class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+              <option value="ara+eng">عربي + إنجليزي (دقة أعلى - ~2.7MB)</option>
+              <option value="ara">عربي فقط (أسرع على الموبايل - ~725KB)</option>
+            </select>
+          </div>
           <button id="ocrBtn" type="button" disabled
             class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
             استخراج النص من الصورة تلقائياً (OCR)
@@ -125,7 +133,7 @@
             </div>
           </div>
           <p class="text-xs text-[var(--muted-foreground)]">
-            أول مرة قد تستغرق بضع ثوانٍ لتحميل حزمة اللغة العربية والإنجليزية. يمكنك مراجعة أي حقل بعد الاستخراج قبل الحفظ.
+            أول مرة يتم تحميل حزمة اللغة السريعة مرة واحدة فقط وتُحفظ في المتصفح. إذا كان الاتصال بطيئاً جرّب خيار <strong>عربي فقط</strong>.
           </p>
         </div>
 
@@ -711,6 +719,73 @@ IMEI: 0
       reader.readAsDataURL(file);
     }
 
+    let cachedWorker = null;
+    let cachedLang = null;
+
+    function updateOcrProgress(statusText, pct) {
+      if (statusText) ocrStatus.textContent = statusText;
+      if (typeof pct === 'number' && !Number.isNaN(pct)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        ocrPercent.textContent = clamped + '%';
+        ocrProgressBar.style.width = clamped + '%';
+      }
+    }
+
+    function preprocessImageForOcr(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxWidth = 1600;
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function getOcrWorker(lang) {
+      if (cachedWorker && cachedLang === lang) {
+        return cachedWorker;
+      }
+      if (cachedWorker) {
+        try { await cachedWorker.terminate(); } catch {}
+        cachedWorker = null;
+        cachedLang = null;
+      }
+
+      const worker = await Tesseract.createWorker(lang, 1, {
+        langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast',
+        gzip: true,
+        cacheMethod: 'none',
+        logger: (m) => {
+          if (m.status === 'loading tesseract core') {
+            updateOcrProgress('جاري تحميل نواة المحرك...', 10 + (m.progress || 0) * 15);
+          } else if (m.status === 'initializing tesseract') {
+            updateOcrProgress('جاري تهيئة المحرك...', 25 + (m.progress || 0) * 10);
+          } else if (m.status === 'loading language traineddata') {
+            const label = lang === 'ara' ? 'حزمة اللغة العربية (~725KB)' : 'حزمة العربية والإنجليزية (~2.7MB)';
+            updateOcrProgress(`جاري تحميل ${label}...`, 35 + (m.progress || 0) * 25);
+          } else if (m.status === 'initializing api') {
+            updateOcrProgress('جاري تجهيز قراءة النص...', 65);
+          } else if (m.status === 'recognizing text') {
+            updateOcrProgress('جاري قراءة النص من الصورة...', 65 + (m.progress || 0) * 35);
+          }
+        }
+      });
+
+      cachedWorker = worker;
+      cachedLang = lang;
+      return worker;
+    }
+
     async function runOcrOnImage() {
       if (!currentImageDataUrl) {
         showToast('الرجاء اختيار صورة أولاً.', true);
@@ -721,50 +796,46 @@ IMEI: 0
         return;
       }
 
+      const lang = document.getElementById('ocrLang').value || 'ara+eng';
       ocrBtn.disabled = true;
       ocrBtn.textContent = 'جاري استخراج النص من الصورة...';
       ocrProgressWrap.classList.remove('hidden');
-      ocrStatus.textContent = 'جاري تحميل محرك القراءة وحزمة اللغة...';
-      ocrPercent.textContent = '0%';
-      ocrProgressBar.style.width = '0%';
+      updateOcrProgress('جاري تجهيز الصورة...', 5);
+
+      const slowTimer = setTimeout(() => {
+        if (ocrBtn.disabled) {
+          ocrStatus.textContent = 'التحميل بطيء قليلاً على الاتصال الحالي... انتظر لحظة أو اختر "عربي فقط" لإسراع التحميل.';
+        }
+      }, 15000);
 
       try {
-        const result = await Tesseract.recognize(currentImageDataUrl, 'ara+eng', {
-          logger: (m) => {
-            if (typeof m.progress === 'number') {
-              const pct = Math.round(m.progress * 100);
-              ocrPercent.textContent = pct + '%';
-              ocrProgressBar.style.width = pct + '%';
-            }
-            if (m.status === 'recognizing text') {
-              ocrStatus.textContent = 'جاري قراءة النص من الصورة...';
-            } else if (m.status === 'loading language traineddata') {
-              ocrStatus.textContent = 'جاري تحميل اللغة العربية والإنجليزية...';
-            } else if (m.status === 'initializing api') {
-              ocrStatus.textContent = 'جاري تهيئة المحرك...';
-            }
-          }
-        });
+        const preparedDataUrl = await preprocessImageForOcr(currentImageDataUrl);
+        updateOcrProgress('جاري تشغيل محرك القراءة السريع...', 10);
 
+        const worker = await getOcrWorker(lang);
+        const result = await worker.recognize(preparedDataUrl);
+
+        clearTimeout(slowTimer);
         const text = (result?.data?.text || '').trim();
         document.getElementById('rawText').value = text;
 
         if (!text) {
+          updateOcrProgress('لم يتم العثور على نص واضح في الصورة.', 0);
           showToast('لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح أو الصق النص يدوياً.', true);
         } else {
           const parsed = parseReceiptText(text);
           fillForm(parsed);
           const foundCount = Object.values(parsed).filter(Boolean).length;
-          ocrStatus.textContent = 'اكتملت القراءة بنجاح!';
-          ocrPercent.textContent = '100%';
-          ocrProgressBar.style.width = '100%';
+          updateOcrProgress('اكتملت القراءة بنجاح!', 100);
           showToast(`تمت قراءة الصورة واستخراج ${foundCount} حقل تلقائياً! راجع الحقول ثم اضغط "حفظ الإيصال".`);
         }
       } catch (err) {
+        clearTimeout(slowTimer);
         console.error(err);
-        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.', true);
-        ocrStatus.textContent = 'حدث خطأ أثناء القراءة.';
+        updateOcrProgress('تعذر إكمال القراءة — تأكد من الاتصال أو جرّب "عربي فقط".', 0);
+        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت أو جرّب خيار "عربي فقط".', true);
       } finally {
+        clearTimeout(slowTimer);
         ocrBtn.disabled = false;
         ocrBtn.textContent = 'استخراج النص من الصورة تلقائياً (OCR)';
       }
