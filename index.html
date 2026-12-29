@@ -1,0 +1,2104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستخرج بيانات الإيصالات</title>
+  <link rel="icon" href="data:," />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --card-border: #e2e8f0;
+      --border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --link: #2563eb;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0f172a;
+        --content: #1e293b;
+        --card: #1e293b;
+        --card-border: #334155;
+        --border: #475569;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --link: #60a5fa;
+        --error: #f87171;
+      }
+    }
+    html, body {
+      min-height: 100%;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">مستخرج بيانات إيصالات الصيانة</h1>
+        <p class="text-sm text-[var(--muted-foreground)] mt-1">
+          استخرج بيانات الإيصالات (Deepfix / Dream2000)، احفظها محلياً، وصدّرها إلى شيت Excel بضغطة زر.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="exportXlsBtn" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          <span>تصدير Excel (.xls)</span>
+        </button>
+        <button id="exportCsvBtn" type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+          <span>تصدير CSV</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MongoDB Sync Panel -->
+    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-semibold">قاعدة البيانات (MongoDB)</span>
+          <span id="dbStatusBadge"
+            class="text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">
+            محلي فقط (localStorage)
+          </span>
+        </div>
+        <button id="toggleDbPanelBtn" type="button"
+          class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+          إعدادات الربط
+        </button>
+      </div>
+      <div id="dbPanelBody" class="hidden space-y-3 pt-2 border-t border-[var(--card-border)]">
+        <p class="text-xs text-[var(--muted-foreground)]">
+          يتم الربط مع نفس قاعدة بيانات <strong>dashboard-store</strong> و<strong>store</strong> داخل مجموعة مخصصة لهذا المشروع (<code>receipt_records</code>) عبر رابط API ومفتاح سري يُحفظ داخل متصفحك فقط.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="dbApiUrl" class="block text-xs text-[var(--muted-foreground)] mb-1">رابط API (Endpoint URL)</label>
+            <input id="dbApiUrl" type="url" dir="ltr" placeholder="https://your-dashboard.vercel.app/api/v1/receipts"
+              class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="dbApiKey" class="block text-xs text-[var(--muted-foreground)] mb-1">مفتاح API (x-api-key)</label>
+            <input id="dbApiKey" type="password" dir="ltr" placeholder="dk_live_..."
+              class="w-full text-left rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="dbSyncBtn" type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            جلب ومزامنة من القاعدة
+          </button>
+          <button id="dbPushAllBtn" type="button"
+            class="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+            رفع السجل المحلي للقاعدة
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Summary KPIs -->
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+        <div class="text-xs text-[var(--muted-foreground)]">عدد الإيصالات المحفوظة</div>
+        <div id="kpiCount" class="text-2xl font-bold mt-1 tabular-nums">0</div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+        <div class="text-xs text-[var(--muted-foreground)]">إجمالي التكلفة المتوقعة</div>
+        <div class="text-2xl font-bold mt-1 tabular-nums">
+          <span id="kpiTotalCost">0</span>
+          <span class="text-sm font-medium text-[var(--muted-foreground)]">جنيه</span>
+        </div>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
+        <div class="text-xs text-[var(--muted-foreground)]">عدد الفروع المسجلة</div>
+        <div id="kpiBranches" class="text-2xl font-bold mt-1 tabular-nums">0</div>
+      </div>
+    </section>
+
+    <!-- Toast / Status Banner -->
+    <div id="toast" class="hidden rounded-lg px-4 py-2.5 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"></div>
+
+    <!-- Main Content: Extractor & Form -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Right Column (in RTL): Input Tools (Image OCR + Smart Paste) -->
+      <section class="lg:col-span-5 space-y-4">
+        <!-- Image Upload & OCR -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">١. ارفع صورة الإيصال واستخرج البيانات</h2>
+            <div class="relative inline-flex items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
+              <span class="text-xs px-3 py-1.5 text-[var(--foreground)] pointer-events-none">اختر صورة</span>
+              <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/*"
+                aria-label="اختر صورة الإيصال"
+                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            </div>
+          </div>
+          <div id="imagePreviewBox" tabindex="0"
+            class="rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] min-h-[140px] flex flex-col items-center justify-center p-3 text-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <p class="text-xs text-[var(--muted-foreground)]">
+              اختر صورة الإيصال، أو اسحبها وأفلتها هنا، أو الصقها بـ <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>.
+            </p>
+          </div>
+          <div class="space-y-2">
+            <label for="extractionMode" class="block text-xs text-[var(--muted-foreground)]">طريقة الاستخراج:</label>
+            <select id="extractionMode"
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+              <option value="smart_ocr">استخراج ذكي مجاني (تحليل الجدول تلقائياً — بدون API)</option>
+              <option value="gemini_ai">ذكاء اصطناعي Gemini AI (دقة 100% — بمفتاح مجاني)</option>
+            </select>
+          </div>
+          <div id="geminiSettingsBox" class="hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="geminiApiKey" class="text-xs font-medium text-[var(--foreground)]">مفتاح Gemini API</label>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
+                class="text-xs text-[var(--link)] hover:underline">احصل على مفتاح مجاني</a>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="geminiApiKey" type="password" dir="ltr" placeholder="AIza..."
+                class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              <button id="toggleKeyBtn" type="button"
+                class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer whitespace-nowrap">
+                إظهار
+              </button>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              يُحفظ المفتاح داخل متصفحك فقط (<code>localStorage</code>) ولا يُرسل إلا إلى خوادم Google Gemini مباشرةً.
+            </p>
+          </div>
+          <button id="ocrBtn" type="button" disabled
+            class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
+            استخراج البيانات من الصورة تلقائياً
+          </button>
+          <div id="ocrProgressWrap" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+              <span id="ocrStatus">جاري تجهيز محرك القراءة...</span>
+              <span id="ocrPercent" class="tabular-nums font-mono">0%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">
+              <div id="ocrProgressBar" class="h-full bg-[var(--primary)] transition-all duration-200" style="width: 0%;"></div>
+            </div>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            يقسم المحرك الذكي جدول الإيصال إلى خلايا منفصلة ويزيل الحدود تلقائياً لقراءة أدق (~3.6MB تُحمَّل مرة واحدة فقط ثم تُعاد استخدامها فوراً).
+          </p>
+        </div>
+
+        <!-- Smart Paste Extractor -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">أو: لصق النص / مراجعة النص المستخرج</h2>
+            <button id="loadSampleTextBtn" type="button"
+              class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+              تحميل نص الإيصال المرفق
+            </button>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            يظهر هنا النص المقروء من الصورة تلقائياً، أو يمكنك لصق نص الإيصال يدوياً والضغط على توزيع الحقول.
+          </p>
+          <textarea id="rawText" rows="6"
+            placeholder="مثال:
+Obour ( golf 1 ) Branch
+hXLc1775664630
+أسم العميل: علا وجدي
+رقم الهاتف: 01013872911
+التكلفة المتوقعة: 2350 جنيه - كاش
+..."
+            class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
+          <div class="flex items-center gap-2">
+            <button id="parseBtn" type="button"
+              class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">
+              توزيع النص على الحقول
+            </button>
+            <button id="clearRawBtn" type="button"
+              class="px-3 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              مسح
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left Column (in RTL): Structured Form -->
+      <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+          <h2 id="formHeading" class="text-sm font-semibold">٢. مراجعة وحفظ بيانات الإيصال</h2>
+          <button id="resetFormBtn" type="button"
+            class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+            إيصال جديد
+          </button>
+        </div>
+
+        <form id="receiptForm" class="space-y-3">
+          <input type="hidden" id="editingId" value="" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="deviceId" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الإيصال / Device ID *</label>
+              <input id="deviceId" type="text" required placeholder="مثال: hXLc1775664630"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="branch" class="block text-xs text-[var(--muted-foreground)] mb-1">الفرع</label>
+              <input id="branch" type="text" placeholder="مثال: Obour ( golf 1 ) Branch"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="customerName" class="block text-xs text-[var(--muted-foreground)] mb-1">اسم العميل *</label>
+              <input id="customerName" type="text" required placeholder="مثال: علا وجدي"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="phone" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الهاتف *</label>
+              <input id="phone" type="text" required dir="ltr" placeholder="01013872911"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="phoneModel" class="block text-xs text-[var(--muted-foreground)] mb-1">موديل الهاتف</label>
+              <input id="phoneModel" type="text" placeholder="مثال: iPhone 13"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="imei" class="block text-xs text-[var(--muted-foreground)] mb-1">IMEI</label>
+              <input id="imei" type="text" dir="ltr" placeholder="0"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت الاستلام</label>
+              <input id="receivedAt" type="text" dir="ltr" placeholder="2026-04-08 18:10:30"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div>
+              <label for="deliveryAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت التسليم</label>
+              <input id="deliveryAt" type="text" dir="ltr" placeholder="2026-04-10 00:00:00"
+                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+
+            <div>
+              <label for="condition" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الاستلام</label>
+              <input id="condition" type="text" placeholder="مثال: سيء / جيد / ممتاز"
+                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="cost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة (جنيه)</label>
+                <input id="cost" type="number" min="0" step="0.01" placeholder="2350"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="paymentMethod" class="block text-xs text-[var(--muted-foreground)] mb-1">طريقة الدفع</label>
+                <input id="paymentMethod" type="text" placeholder="كاش"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+            </div>
+
+          </div>
+
+          <div>
+            <label for="customerComment" class="block text-xs text-[var(--muted-foreground)] mb-1">تعليق العميل</label>
+            <input id="customerComment" type="text" placeholder="مثال: بطاريه"
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+
+          <!-- Manual Fields Section -->
+          <div class="pt-3 border-t border-[var(--card-border)] space-y-3">
+            <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">بيانات المتابعة والصيانة (إدخال يدوي)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="deviceStatus" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الجهاز</label>
+                <select id="deviceStatus"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+                  <option value="">— اختر حالة الجهاز —</option>
+                  <option value="جاري العمل عليه">جاري العمل عليه</option>
+                  <option value="منتهي ولم يتم التسليم">منتهي ولم يتم التسليم</option>
+                  <option value="منتهي وتم التسليم">منتهي وتم التسليم</option>
+                  <option value="رفض من قبل العميل">رفض من قبل العميل</option>
+                  <option value="رفض من قبل مركز الصيانه">رفض من قبل مركز الصيانه</option>
+                </select>
+              </div>
+              <div>
+                <label for="color" class="block text-xs text-[var(--muted-foreground)] mb-1">اللون</label>
+                <input id="color" type="text" placeholder="مثال: أسود / أزرق"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div>
+                <label for="finalCost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة النهائية (جنيه)</label>
+                <input id="finalCost" type="number" min="0" step="0.01" placeholder="مثال: 2350"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="technician" class="block text-xs text-[var(--muted-foreground)] mb-1">الفني</label>
+                <input id="technician" type="text" placeholder="اسم الفني المسؤول"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div>
+                <label for="actualDeliveryDate" class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ التسليم</label>
+                <input id="actualDeliveryDate" type="date" dir="ltr"
+                  class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="repairedItems" class="block text-xs text-[var(--muted-foreground)] mb-1">ما تم إصلاحه</label>
+                <input id="repairedItems" type="text" placeholder="مثال: تغيير بطارية أصلية"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2">
+            <button id="saveBtn" type="submit"
+              class="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+              حفظ الإيصال
+            </button>
+            <button id="cancelEditBtn" type="button"
+              class="hidden px-4 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              إلغاء التعديل
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <!-- Saved Records Table -->
+    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-semibold">٣. السجل المحفوظ</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">تُحفظ البيانات محلياً في المتصفح وتُزامَن تلقائياً مع MongoDB عند تفعيل الربط.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="searchInput" type="search" placeholder="ابحث بالاسم، الهاتف، الكود، الفني..."
+            class="w-full sm:w-64 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          <button id="clearAllBtn" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:bg-[var(--content)] transition cursor-pointer">
+            حذف الكل
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border border-[var(--card-border)]">
+        <table class="w-full text-sm text-right border-collapse min-w-[1100px]">
+          <thead class="bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
+            <tr>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">رقم الإيصال</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">اسم العميل</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الهاتف</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">اللون</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفرع</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">حالة الجهاز</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">ما تم إصلاحه</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفني</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة النهائية</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">تاريخ التسليم</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)] text-center">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="hidden text-center py-8 text-sm text-[var(--muted-foreground)]">
+        لا توجد إيصالات مطابقة للبحث حالياً.
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'deepfix_receipts_v1';
+
+    const SAMPLE_RECEIPT = {
+      id: 'sample-hXLc1775664630',
+      deviceId: 'hXLc1775664630',
+      branch: 'Obour ( golf 1 ) Branch',
+      customerName: 'علا وجدي',
+      phone: '01013872911',
+      phoneModel: '()',
+      imei: '0',
+      receivedAt: '2026-04-08 18:10:30',
+      deliveryAt: '2026-04-10 00:00:00',
+      condition: 'سيء',
+      cost: '2350',
+      paymentMethod: 'كاش',
+      customerComment: 'بطاريه',
+      deviceStatus: 'جاري العمل عليه',
+      color: '',
+      finalCost: '',
+      technician: '',
+      actualDeliveryDate: '',
+      repairedItems: '',
+      savedAt: new Date().toISOString()
+    };
+
+    const SAMPLE_RAW_TEXT = `Obour ( golf 1 ) Branch
+hXLc1775664630
+أسم العميل: علا وجدي
+رقم الهاتف: 01013872911
+موديل الهاتف: ()
+IMEI: 0
+وقت الاستلام: 18:10:30 2026-04-08
+وقت التسليم: 00:00:00 2026-04-10
+حالة الاستلام: سيء
+التكلفة المتوقعة: 2350 جنيه - كاش
+تعليق العميل: بطاريه`;
+
+    const FIELDS = [
+      'deviceId', 'branch', 'customerName', 'phone', 'phoneModel', 'imei',
+      'receivedAt', 'deliveryAt', 'condition', 'cost', 'paymentMethod',
+      'customerComment', 'deviceStatus', 'color', 'finalCost',
+      'technician', 'actualDeliveryDate', 'repairedItems'
+    ];
+
+    function getStatusStyle(status) {
+      const s = String(status || '').trim();
+      if (s === 'منتهي ولم يتم التسليم' || s === 'منتهي وتم التسليم') {
+        return {
+          bg: '#dcfce7', text: '#166534', border: '#86efac',
+          excelBg: '#DCFCE7', excelColor: '#166534'
+        };
+      }
+      if (s === 'جاري العمل عليه') {
+        return {
+          bg: '#ffedd5', text: '#9a3412', border: '#fdba74',
+          excelBg: '#FFEDD5', excelColor: '#9A3412'
+        };
+      }
+      if (s === 'رفض من قبل العميل' || s === 'رفض من قبل مركز الصيانه') {
+        return {
+          bg: '#fee2e2', text: '#991b1b', border: '#fca5a5',
+          excelBg: '#FEE2E2', excelColor: '#991B1B'
+        };
+      }
+      return {
+        bg: 'transparent', text: 'inherit', border: 'var(--border)',
+        excelBg: '#FFFFFF', excelColor: '#111827'
+      };
+    }
+
+    let records = loadRecords();
+    let toastTimer = null;
+
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify([SAMPLE_RECEIPT]));
+          return [SAMPLE_RECEIPT];
+        }
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [SAMPLE_RECEIPT];
+      }
+    }
+
+    function persistRecords() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function showToast(message, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.className = 'rounded-lg px-4 py-2.5 text-sm font-medium border bg-[var(--card)] ' +
+        (isError ? 'border-[var(--error)] text-[var(--error)]' : 'border-[var(--primary)] text-[var(--foreground)]');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeDigits(str) {
+      const arabic = '٠١٢٣٤٥٦٧٨٩';
+      return String(str).replace(/[٠-٩]/g, (d) => arabic.indexOf(d));
+    }
+
+    function cleanOcrValue(val) {
+      return String(val || '')
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u064B-\u065F\u0640]+/g, '')
+        .replace(/[|¦│┃\[\]“”"‘’]+/g, ' ')
+        .replace(/^[\s:：\-–—_.,،*•]+/, '')
+        .replace(/[\s:：\-–—_.,،*•]+$/, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    function normalizeArabic(str) {
+      return String(str || '')
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, '')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/[\u064B-\u065F]/g, '');
+    }
+
+    function parseReceiptText(text) {
+      let normalized = normalizeDigits(text || '')
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, '')
+        .replace(/\r/g, '');
+
+      // Cut off Terms & Conditions (including slight OCR typos like "الشروطه الاحكل" and OCR bullets like "0 للشركة الحق")
+      const termsCutoff = normalized.search(/(?:^|\n)\s*[|¦_\s*•©0-9٠-٩\-–—.]*(?:الشروط[هة]?\s*(?:و|وال)?\s*[اأإ]?حك|للشرك[ةه]\s+الحق|الشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم|الضمان\s+يسري\s+على\s+العطل)/i);
+      if (termsCutoff > 0) {
+        normalized = normalized.slice(0, termsCutoff);
+      }
+
+      const lines = normalized
+        .split('\n')
+        .map(l => l.replace(/[|¦│┃\[\]]+/g, ' ').replace(/\s{2,}/g, ' ').trim())
+        .filter(Boolean);
+
+      const result = {
+        deviceId: '', branch: '', customerName: '', phone: '', phoneModel: '',
+        imei: '', receivedAt: '', deliveryAt: '', condition: '', cost: '',
+        paymentMethod: '', customerComment: ''
+      };
+
+      // Extract a value from the same line whether it appears AFTER or BEFORE the label
+      function findRowValue(labelRegex) {
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const match = line.match(labelRegex);
+          if (!match) continue;
+
+          const startIdx = match.index;
+          const endIdx = startIdx + match[0].length;
+          const before = cleanOcrValue(line.slice(0, startIdx));
+          const after = cleanOcrValue(line.slice(endIdx));
+
+          if (after && !before) return after;
+          if (before && !after) return before;
+          if (after && before) {
+            return /[:：]\s*$/.test(match[0]) ? before : after;
+          }
+          return '';
+        }
+        return '';
+      }
+
+      function findMultilineValue(labelRegex, stopRegex) {
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const match = line.match(labelRegex);
+          if (!match) continue;
+
+          const chunks = [];
+          const after = cleanOcrValue(line.slice(match.index + match[0].length));
+          const before = cleanOcrValue(line.slice(0, match.index));
+          if (after) chunks.push(after);
+          else if (before) chunks.push(before);
+
+          for (let j = i + 1; j < lines.length; j++) {
+            if (stopRegex.test(lines[j])) break;
+            const nextClean = cleanOcrValue(lines[j]);
+            if (nextClean) chunks.push(nextClean);
+          }
+          return chunks.join(' ').replace(/\s{2,}/g, ' ').trim();
+        }
+        return '';
+      }
+
+      const stopLabelRe = /(?:^|\s)(?:[اأإ]?سم\s+العمي[ل]|رقم\s+الهات[فق]|موديل\s+الهات[فق]|IMEI|IMEL|وقت\s+ال[اإ]س[تد]لام|وقت\s+ال[تن]سليم|حال[ةه]\s+ال[اإ]س[تد]لام|التكل[فق][ةه]\s*المتوقع|[تث]م\s+[اإ]?ختبار|ملحقات\s+[اإ]?ضافي|ملاحظات\s+المست[ل]?م|ا?تعليق\s+العمي[ل]|الشروط)/i;
+
+      // Branch
+      const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/[اأإ]?سم|العمي/.test(l));
+      if (branchLine) result.branch = cleanOcrValue(branchLine);
+
+      // Device ID (e.g. hXLc1775664630 or slight OCR letter drift)
+      const idMatch = normalized.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
+      if (idMatch) result.deviceId = idMatch[1];
+
+      // Customer Name (supports both "أسم العميل: علا وجدي" and "علا وجدي أسم العميل:")
+      result.customerName = findRowValue(/(?:[اأإ]?\s*سم\s*العمي[لةه]|العميلة|eal\s+العميل[ةه]?)\s*[:：]?/i);
+
+      // Phone
+      result.phone = findRowValue(/(?:رقم\s*الهات[فق]|التليفون|الموبايل)\s*[:：]?/i).replace(/[^\d]/g, '');
+      if (!/^01[0125]\d{8}$/.test(result.phone)) {
+        const phoneMatch = normalized.match(/\b(01[0125]\d{8})\b/);
+        if (phoneMatch) result.phone = phoneMatch[1];
+        else {
+          const nearPhone = normalized.match(/\b(01\d{9})\b/);
+          if (nearPhone) result.phone = nearPhone[1];
+        }
+      }
+
+      // Model & IMEI
+      result.phoneModel = findRowValue(/(?:موديل\s*الهات[فق]|الموديل)\s*[:：]?/i);
+      result.imei = findRowValue(/(?:[:：]?\s*IME[IL1]\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
+
+      // Timestamps (supports OCR typos "الاسدلام" / "النسليم")
+      result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]س[تد]لام|تاريخ\s*ال[اإ]س[تد]لام)\s*[:：]?/i);
+      result.deliveryAt = findRowValue(/(?:وقت\s*ال[تن]سليم|تاريخ\s*ال[تن]سليم)\s*[:：]?/i);
+
+      // Fallback timestamp extraction (supports both "YYYY-MM-DD HH:MM:SS" and "HH:MM:SS YYYY-MM-DD")
+      const dtMatches = normalized.match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || [];
+      if (!result.receivedAt && dtMatches[0]) result.receivedAt = dtMatches[0].trim();
+      if (!result.deliveryAt && dtMatches[1]) result.deliveryAt = dtMatches[1].trim();
+
+      // Condition
+      result.condition = findRowValue(/(?:حال[ةه]\s*ال[اإ]س[تد]لام|الحال[ةه])\s*[:：]?/i);
+      if (!result.condition) {
+        const condLine = lines.find(l => /حال[ةه]/.test(l));
+        if (condLine) {
+          const condWord = condLine.match(/(سيء|سيئ|سئ|جيد\s*جدا|جيد|ممتاز|مقبول|مكسور)/);
+          if (condWord) result.condition = condWord[1];
+        }
+      }
+
+      // Cost & Payment Method
+      const costRaw = findRowValue(/(?:التكل[فق][ةه]\s*المتوقع[ةه]?|التكل[فق][ةه]|السعر)\s*[:：]?/i);
+      const costSource = costRaw || (lines.find(l => /(?:جني[ةه]|egp|كاش|فيزا)/i.test(l) && /\d{1,6}/.test(l)) || '');
+      if (costSource) {
+        const numMatch = costSource.match(/(\d+(?:[.,]\d+)?)/);
+        if (numMatch) result.cost = numMatch[1].replace(',', '.');
+        const payMatch = costSource.match(/[-–]\s*([^\d]+)$/);
+        if (payMatch) {
+          result.paymentMethod = cleanOcrValue(payMatch[1]);
+        } else if (/كاش|cash/i.test(costSource)) {
+          result.paymentMethod = 'كاش';
+        } else if (/فيزا|visa|card|بطاق[ةه]/i.test(costSource)) {
+          result.paymentMethod = 'فيزا';
+        } else if (/تحويل|انستاباي|instapay/i.test(costSource)) {
+          result.paymentMethod = 'تحويل / انستاباي';
+        }
+      }
+
+      // Customer Comment (prefer same-line value so garbled "الشروط و الاحكام" heading below never leaks in)
+      result.customerComment = findRowValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i)
+        .replace(/\s+ا$/, '').trim();
+      if (!result.customerComment) {
+        result.customerComment = findMultilineValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i, stopLabelRe)
+          .replace(/\s+ا$/, '').trim();
+      }
+
+      return result;
+    }
+
+    function fillForm(data) {
+      FIELDS.forEach(field => {
+        const input = document.getElementById(field);
+        if (input && data[field] !== undefined) {
+          input.value = data[field];
+        }
+      });
+    }
+
+    function resetForm() {
+      document.getElementById('receiptForm').reset();
+      document.getElementById('editingId').value = '';
+      document.getElementById('formHeading').textContent = '٢. مراجعة وحفظ بيانات الإيصال';
+      document.getElementById('saveBtn').textContent = 'حفظ الإيصال';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+    }
+
+    function getFilteredRecords() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      if (!q) return records;
+      return records.filter(r =>
+        [
+          r.deviceId, r.customerName, r.phone, r.branch, r.customerComment,
+          r.phoneModel, r.deviceStatus, r.color, r.technician, r.repairedItems
+        ].some(v => String(v || '').toLowerCase().includes(q))
+      );
+    }
+
+    function render() {
+      const tbody = document.getElementById('recordsBody');
+      const emptyState = document.getElementById('emptyState');
+      const filtered = getFilteredRecords();
+
+      document.getElementById('kpiCount').textContent = records.length;
+      const totalCost = records.reduce((sum, r) => sum + (parseFloat(r.finalCost || r.cost) || 0), 0);
+      document.getElementById('kpiTotalCost').textContent = totalCost.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const uniqueBranches = new Set(records.map(r => (r.branch || '').trim()).filter(Boolean));
+      document.getElementById('kpiBranches').textContent = uniqueBranches.size;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tbody.innerHTML = filtered.map(r => {
+        const st = getStatusStyle(r.deviceStatus);
+        const statusBadge = r.deviceStatus
+          ? `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap" style="background-color:${st.bg};color:${st.text};border-color:${st.border};">${escapeHtml(r.deviceStatus)}</span>`
+          : '—';
+        return `
+        <tr class="border-b border-[var(--card-border)] hover:bg-[var(--content)] transition">
+          <td class="p-3 font-mono text-xs whitespace-nowrap">${escapeHtml(r.deviceId)}</td>
+          <td class="p-3 font-medium whitespace-nowrap">${escapeHtml(r.customerName)}</td>
+          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.phone)}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.color || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.branch || '—')}</td>
+          <td class="p-3 whitespace-nowrap">${statusBadge}</td>
+          <td class="p-3 text-xs max-w-[180px] truncate" title="${escapeHtml(r.repairedItems)}">${escapeHtml(r.repairedItems || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.technician || '—')}</td>
+          <td class="p-3 text-xs tabular-nums whitespace-nowrap font-semibold">
+            ${r.finalCost ? `${escapeHtml(r.finalCost)} ج` : (r.cost ? `<span class="text-[var(--muted-foreground)] font-normal">${escapeHtml(r.cost)} ج (متوقع)</span>` : '—')}
+          </td>
+          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.actualDeliveryDate || '—')}</td>
+          <td class="p-3 text-center whitespace-nowrap">
+            <button type="button" data-action="edit" data-id="${escapeHtml(r.id)}"
+              class="text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer ml-1">تعديل</button>
+            <button type="button" data-action="delete" data-id="${escapeHtml(r.id)}"
+              class="text-xs px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--background)] cursor-pointer">حذف</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function exportToExcelXls() {
+      if (records.length === 0) {
+        showToast('لا توجد إيصالات محفوظة للتصدير.', true);
+        return;
+      }
+
+      const headers = [
+        'رقم الإيصال (Device ID)', 'الفرع', 'اسم العميل', 'رقم الهاتف',
+        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام', 'وقت التسليم (المتوقع)',
+        'حالة الاستلام', 'التكلفة المتوقعة (جنيه)', 'طريقة الدفع',
+        'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية (جنيه)',
+        'الفني', 'تاريخ التسليم الفعلي'
+      ];
+
+      const rowsHtml = records.map(r => {
+        const st = getStatusStyle(r.deviceStatus);
+        const statusCellStyle = r.deviceStatus
+          ? `background-color:${st.excelBg};color:${st.excelColor};font-weight:bold;text-align:center;`
+          : '';
+        return `
+        <tr>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.deviceId)}</td>
+          <td>${escapeHtml(r.branch)}</td>
+          <td>${escapeHtml(r.customerName)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.phone)}</td>
+          <td>${escapeHtml(r.phoneModel)}</td>
+          <td>${escapeHtml(r.color)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.imei)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.receivedAt)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.deliveryAt)}</td>
+          <td>${escapeHtml(r.condition)}</td>
+          <td>${escapeHtml(r.cost)}</td>
+          <td>${escapeHtml(r.paymentMethod)}</td>
+          <td>${escapeHtml(r.customerComment)}</td>
+          <td style="${statusCellStyle}">${escapeHtml(r.deviceStatus)}</td>
+          <td>${escapeHtml(r.repairedItems)}</td>
+          <td>${escapeHtml(r.finalCost)}</td>
+          <td>${escapeHtml(r.technician)}</td>
+          <td style="mso-number-format:'\\@';">${escapeHtml(r.actualDeliveryDate)}</td>
+        </tr>`;
+      }).join('');
+
+      const html = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="UTF-8" />
+          <!--[if gte mso 9]><xml>
+            <x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>
+              <x:Name>إيصالات الصيانة</x:Name>
+              <x:WorksheetOptions>
+                <x:DisplayRightToLeft/>
+                <x:Selected/>
+              </x:WorksheetOptions>
+            </x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook>
+          </xml><![endif]-->
+          <style>
+            table { border-collapse: collapse; direction: rtl; font-family: Arial, Tahoma, sans-serif; font-size: 12pt; }
+            th { background-color: #1f2937; color: #ffffff; font-weight: bold; border: 1px solid #d1d5db; padding: 8px; }
+            td { border: 1px solid #d1d5db; padding: 6px; vertical-align: top; }
+          </style>
+        </head>
+        <body>
+          <table>
+            <thead>
+              <tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(['\uFEFF' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `receipts-${dateStr}.xls`);
+      showToast(`تم تصدير ${records.length} إيصال إلى ملف Excel (.xls) بنجاح مع تلوين الحالات.`);
+    }
+
+    function exportToCsv() {
+      if (records.length === 0) {
+        showToast('لا توجد إيصالات محفوظة للتصدير.', true);
+        return;
+      }
+
+      const headers = [
+        'رقم الإيصال', 'الفرع', 'اسم العميل', 'رقم الهاتف',
+        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام', 'وقت التسليم (المتوقع)',
+        'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
+        'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية',
+        'الفني', 'تاريخ التسليم الفعلي'
+      ];
+
+      const csvCell = (val, forceText = false) => {
+        const s = String(val ?? '').replace(/\r?\n/g, ' ');
+        const content = forceText && s ? `="${s.replace(/"/g, '""')}"` : `"${s.replace(/"/g, '""')}"`;
+        return content;
+      };
+
+      const lines = [
+        headers.map(h => csvCell(h)).join(','),
+        ...records.map(r => [
+          csvCell(r.deviceId, true),
+          csvCell(r.branch),
+          csvCell(r.customerName),
+          csvCell(r.phone, true),
+          csvCell(r.phoneModel),
+          csvCell(r.color),
+          csvCell(r.imei, true),
+          csvCell(r.receivedAt, true),
+          csvCell(r.deliveryAt, true),
+          csvCell(r.condition),
+          csvCell(r.cost),
+          csvCell(r.paymentMethod),
+          csvCell(r.customerComment),
+          csvCell(r.deviceStatus),
+          csvCell(r.repairedItems),
+          csvCell(r.finalCost),
+          csvCell(r.technician),
+          csvCell(r.actualDeliveryDate, true)
+        ].join(','))
+      ];
+
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `receipts-${dateStr}.csv`);
+      showToast(`تم تصدير ${records.length} إيصال إلى ملف CSV بنجاح.`);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // Event Listeners
+    document.getElementById('loadSampleTextBtn').addEventListener('click', () => {
+      document.getElementById('rawText').value = SAMPLE_RAW_TEXT;
+      showToast('تم تحميل نص الإيصال المرفق، اضغط "استخراج البيانات للحقول".');
+    });
+
+    document.getElementById('parseBtn').addEventListener('click', () => {
+      const text = document.getElementById('rawText').value.trim();
+      if (!text) {
+        showToast('الرجاء لصق نص الإيصال أولاً.', true);
+        return;
+      }
+      const parsed = parseReceiptText(text);
+      fillForm(parsed);
+      const foundCount = Object.values(parsed).filter(Boolean).length;
+      showToast(`تم استخراج ${foundCount} حقل من النص. راجع البيانات ثم اضغط "حفظ الإيصال".`);
+    });
+
+    document.getElementById('clearRawBtn').addEventListener('click', () => {
+      document.getElementById('rawText').value = '';
+    });
+
+    let currentImageDataUrl = null;
+    const ocrBtn = document.getElementById('ocrBtn');
+    const ocrProgressWrap = document.getElementById('ocrProgressWrap');
+    const ocrStatus = document.getElementById('ocrStatus');
+    const ocrPercent = document.getElementById('ocrPercent');
+    const ocrProgressBar = document.getElementById('ocrProgressBar');
+
+    const GEMINI_KEY_STORAGE = 'deepfix_gemini_api_key';
+    const extractionModeEl = document.getElementById('extractionMode');
+    const geminiSettingsBox = document.getElementById('geminiSettingsBox');
+    const geminiApiKeyEl = document.getElementById('geminiApiKey');
+    const toggleKeyBtn = document.getElementById('toggleKeyBtn');
+
+    // Load persisted Gemini API key (stays in browser localStorage only)
+    try {
+      const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE);
+      if (savedKey) geminiApiKeyEl.value = savedKey;
+    } catch {}
+
+    function syncExtractionModeUi() {
+      const isAi = extractionModeEl.value === 'gemini_ai';
+      geminiSettingsBox.classList.toggle('hidden', !isAi);
+    }
+    extractionModeEl.addEventListener('change', syncExtractionModeUi);
+    geminiApiKeyEl.addEventListener('input', () => {
+      try {
+        localStorage.setItem(GEMINI_KEY_STORAGE, geminiApiKeyEl.value.trim());
+      } catch {}
+    });
+    toggleKeyBtn.addEventListener('click', () => {
+      const showing = geminiApiKeyEl.type === 'text';
+      geminiApiKeyEl.type = showing ? 'password' : 'text';
+      toggleKeyBtn.textContent = showing ? 'إظهار' : 'إخفاء';
+    });
+    syncExtractionModeUi();
+
+    function previewImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('الرجاء اختيار ملف صورة صالح.', true);
+        return;
+      }
+      const box = document.getElementById('imagePreviewBox');
+      const reader = new FileReader();
+      reader.onload = () => {
+        currentImageDataUrl = reader.result;
+        box.innerHTML = `<img src="${reader.result}" alt="صورة الإيصال" class="max-h-[420px] w-auto rounded-lg object-contain mx-auto" />`;
+        ocrBtn.disabled = false;
+        ocrProgressWrap.classList.add('hidden');
+        showToast('تم تحميل الصورة. اضغط "استخراج البيانات من الصورة تلقائياً".');
+      };
+      reader.onerror = () => {
+        showToast('تعذر قراءة ملف الصورة.', true);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    let cachedAraWorker = null;
+    let cachedEngWorker = null;
+
+    function updateOcrProgress(statusText, pct) {
+      if (statusText) ocrStatus.textContent = statusText;
+      if (typeof pct === 'number' && !Number.isNaN(pct)) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        ocrPercent.textContent = clamped + '%';
+        ocrProgressBar.style.width = clamped + '%';
+      }
+    }
+
+    function loadImageElement(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('تعذر تحميل الصورة للتحليل'));
+        img.src = dataUrl;
+      });
+    }
+
+    function stripBidi(str) {
+      return String(str || '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u064B-\u065F\u0640]+/g, '');
+    }
+
+    function findWhiteReceiptBounds(lum, w, h) {
+      let left = 0, right = w - 1;
+      const colThresh = h * 0.125;
+      for (let x = 0; x < w; x++) {
+        let bright = 0;
+        for (let y = 0; y < h; y += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > colThresh) { left = x; break; }
+      }
+      for (let x = w - 1; x >= left; x--) {
+        let bright = 0;
+        for (let y = 0; y < h; y += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > colThresh) { right = x; break; }
+      }
+      if (right - left <= w * 0.3) { left = 0; right = w - 1; }
+
+      const cw = Math.max(1, right - left + 1);
+      let top = 0, bottom = h - 1;
+      const rowThresh = cw * 0.225;
+      for (let y = 0; y < h; y++) {
+        let bright = 0;
+        for (let x = left; x <= right; x += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > rowThresh) { top = y; break; }
+      }
+      for (let y = h - 1; y >= top; y--) {
+        let bright = 0;
+        for (let x = left; x <= right; x += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > rowThresh) { bottom = y; break; }
+      }
+      if (bottom - top <= h * 0.3) { top = 0; bottom = h - 1; }
+
+      return { left, right, top, bottom, cw: right - left + 1, ch: bottom - top + 1 };
+    }
+
+    function detectReceiptTableGrid(img) {
+      const w = img.width;
+      const h = img.height;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, w, h);
+
+      const lum = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        lum[p] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+      }
+
+      const bounds = findWhiteReceiptBounds(lum, w, h);
+      const { left, right, top, bottom, cw, ch } = bounds;
+
+      const padX = Math.max(3, Math.round(cw * 0.015));
+      const xStart = left + padX;
+      const xEnd = right - padX;
+      const innerW = Math.max(1, xEnd - xStart + 1);
+      const gapTol = Math.max(6, Math.round(cw * 0.02));
+      const minBandH = Math.max(10, Math.round(cw * 0.03));
+      const dividerGap = Math.max(5, Math.round(cw * 0.018));
+      const maxDividerW = Math.max(12, Math.round(cw * 0.055));
+      const logoSpanLimit = Math.max(15, Math.round(cw * 0.08));
+
+      // Detect horizontal borders
+      const hYs = [];
+      for (let y = top; y <= bottom; y++) {
+        let nonWhite = 0;
+        const rowOff = y * w;
+        for (let x = xStart; x <= xEnd; x++) {
+          if (lum[rowOff + x] < 225) nonWhite++;
+        }
+        if (nonWhite / innerW > 0.80) hYs.push(y);
+      }
+
+      const borders = [];
+      for (const y of hYs) {
+        if (!borders.length || y > borders[borders.length - 1].botY + gapTol) {
+          borders.push({ topY: y, botY: y });
+        } else {
+          borders[borders.length - 1].botY = y;
+        }
+      }
+      if (borders.length < 4) return null;
+
+      if (bottom - borders[borders.length - 1].botY > cw * 0.04) {
+        borders.push({ topY: bottom + 1, botY: bottom + 1 });
+      }
+
+      const vScanStart = left + Math.round(cw * 0.25);
+      const vScanEnd = left + Math.round(cw * 0.75);
+      const midX = left + cw * 0.5;
+      const rows = [];
+
+      for (let i = 0; i < borders.length - 1; i++) {
+        const y1 = borders[i].botY + 1;
+        const y2 = borders[i + 1].topY - 1;
+        const bh = y2 - y1 + 1;
+        if (bh < minBandH) continue;
+
+        const vXs = [];
+        for (let x = vScanStart; x <= vScanEnd; x++) {
+          let nonWhite = 0;
+          for (let y = y1; y <= y2; y++) {
+            if (lum[y * w + x] < 225) nonWhite++;
+          }
+          if (nonWhite / bh > 0.72) vXs.push(x);
+        }
+
+        // Group vertical columns into clusters
+        const clusters = [];
+        for (const x of vXs) {
+          if (!clusters.length || x > clusters[clusters.length - 1].maxX + dividerGap) {
+            clusters.push({ minX: x, maxX: x });
+          } else {
+            clusters[clusters.length - 1].maxX = x;
+          }
+        }
+
+        // Skip dark logo band
+        if (clusters.some(c => (c.maxX - c.minX + 1) > logoSpanLimit)) {
+          continue;
+        }
+
+        const dividerCandidates = clusters.filter(c => (c.maxX - c.minX + 1) <= maxDividerW);
+        if (dividerCandidates.length > 0) {
+          dividerCandidates.sort((a, b) => {
+            const ca = (a.minX + a.maxX) / 2;
+            const cb = (b.minX + b.maxX) / 2;
+            return Math.abs(ca - midX) - Math.abs(cb - midX);
+          });
+          const div = dividerCandidates[0];
+          rows.push({
+            type: '2col',
+            bh, y1, y2,
+            rightBox: { x1: div.maxX + 1, y1, x2: xEnd, y2 },
+            leftBox: { x1: xStart, y1, x2: div.minX - 1, y2 }
+          });
+        } else {
+          rows.push({
+            type: '1col',
+            bh, y1, y2,
+            fullBox: { x1: xStart, y1, x2: xEnd, y2 }
+          });
+        }
+      }
+
+      const twoColCount = rows.filter(r => r.type === '2col').length;
+      if (twoColCount < 4) return null;
+
+      return { left, right, top, bottom, cw, ch, rows };
+    }
+
+    function cropCellToDataUrl(img, box, cw, isMultiline, overrideScale = null) {
+      const inset = Math.max(1, Math.round(cw * 0.004));
+      let x1 = box.x1 + inset;
+      let y1 = box.y1 + inset;
+      let x2 = box.x2 - inset;
+      let y2 = box.y2 - inset;
+      if (x2 - x1 < 4) { x1 = box.x1; x2 = box.x2; }
+      if (y2 - y1 < 4) { y1 = box.y1; y2 = box.y2; }
+
+      const boxW = Math.max(1, x2 - x1 + 1);
+      const boxH = Math.max(1, y2 - y1 + 1);
+
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = boxW;
+      rawCanvas.height = boxH;
+      const rCtx = rawCanvas.getContext('2d');
+      rCtx.fillStyle = '#ffffff';
+      rCtx.fillRect(0, 0, boxW, boxH);
+      rCtx.drawImage(img, x1, y1, boxW, boxH, 0, 0, boxW, boxH);
+
+      const rawPx = rCtx.getImageData(0, 0, boxW, boxH).data;
+      let darkPixels = 0;
+      for (let i = 0; i < rawPx.length; i += 4) {
+        const g = 0.299 * rawPx[i] + 0.587 * rawPx[i + 1] + 0.114 * rawPx[i + 2];
+        if (g < 185) darkPixels++;
+      }
+      const minDark = Math.max(6, Math.round(boxW * boxH * 0.0008));
+      if (darkPixels < minDark) return null;
+
+      let scale;
+      if (overrideScale !== null && overrideScale > 0) {
+        scale = overrideScale;
+      } else if (isMultiline) {
+        scale = Math.min(4, Math.max(1.2, 1100 / Math.max(1, boxW)));
+      } else if (boxH < 28) {
+        scale = Math.min(4, Math.max(2, Math.round(68 / boxH)));
+      } else {
+        scale = Math.min(2, Math.max(1, 64 / boxH));
+      }
+      const scaledW = Math.max(1, Math.round(boxW * scale));
+      const scaledH = Math.max(1, Math.round(boxH * scale));
+      const pad = 28;
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = scaledW + pad * 2;
+      outCanvas.height = scaledH + pad * 2;
+      const oCtx = outCanvas.getContext('2d');
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+      oCtx.imageSmoothingEnabled = true;
+      oCtx.imageSmoothingQuality = 'high';
+      oCtx.drawImage(rawCanvas, 0, 0, boxW, boxH, pad, pad, scaledW, scaledH);
+
+      // Clean grayscale without harsh percentile clipping that can erase thin Arabic strokes
+      const imgData = oCtx.getImageData(pad, pad, scaledW, scaledH);
+      const px = imgData.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+        px[i] = g;
+        px[i + 1] = g;
+        px[i + 2] = g;
+        px[i + 3] = 255;
+      }
+      oCtx.putImageData(imgData, pad, pad);
+
+      return outCanvas.toDataURL('image/png');
+    }
+
+    async function getDualOcrWorkers() {
+      if (cachedAraWorker && cachedEngWorker) {
+        return { araWorker: cachedAraWorker, engWorker: cachedEngWorker };
+      }
+
+      const prog = { ara: 0, eng: 0 };
+      const reportInit = (msg) => {
+        const combined = (prog.ara + prog.eng) / 2;
+        updateOcrProgress(msg, 5 + combined * 40);
+      };
+
+      const makeLogger = (key, label) => (m) => {
+        if (m.status === 'loading tesseract core') {
+          prog[key] = 0.1 + (m.progress || 0) * 0.2;
+          reportInit(`جاري تحميل نواة المحرك (${label})...`);
+        } else if (m.status === 'initializing tesseract') {
+          prog[key] = 0.3 + (m.progress || 0) * 0.15;
+          reportInit(`جاري تهيئة المحرك (${label})...`);
+        } else if (m.status === 'loading language traineddata') {
+          prog[key] = 0.45 + (m.progress || 0) * 0.45;
+          reportInit(`جاري تحميل حزمة اللغة (${label})...`);
+        } else if (m.status === 'initializing api') {
+          prog[key] = 0.95;
+          reportInit('جاري تجهيز قارئ الجدول الذكي...');
+        }
+      };
+
+      const [araWorker, engWorker] = await Promise.all([
+        cachedAraWorker || Tesseract.createWorker('ara', 1, {
+          langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0',
+          gzip: true,
+          cacheMethod: 'none',
+          logger: makeLogger('ara', 'العربية')
+        }),
+        cachedEngWorker || Tesseract.createWorker('eng', 1, {
+          langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast',
+          gzip: true,
+          cacheMethod: 'none',
+          logger: makeLogger('eng', 'الإنجليزية والأرقام')
+        })
+      ]);
+
+      cachedAraWorker = araWorker;
+      cachedEngWorker = engWorker;
+      return { araWorker, engWorker };
+    }
+
+    function normalizeTimestamp(str) {
+      const s = normalizeDigits(stripBidi(str)).trim();
+      const m1 = s.match(/(\d{2}:\d{2}:\d{2})\s+(\d{4}-\d{2}-\d{2})/);
+      if (m1) return `${m1[2]} ${m1[1]}`;
+      const m2 = s.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+      if (m2) return `${m2[1]} ${m2[2]}`;
+      return cleanOcrValue(s);
+    }
+
+    function normalizeCondition(str) {
+      const cleaned = cleanOcrValue(str).replace(/[+×=<>~]+/g, '').trim();
+      if (!cleaned) return '';
+      if (/جيد\s*جدا|جيد\s*جداً/.test(cleaned)) return 'جيد جداً';
+      if (/ممتاز/.test(cleaned)) return 'ممتاز';
+      if (/مقبول/.test(cleaned)) return 'مقبول';
+      if (/متوسط/.test(cleaned)) return 'متوسط';
+      if (/جيد/.test(cleaned)) return 'جيد';
+      if (cleaned.length <= 8 && /^(?:س[يىئ]|ش[يىئ]|ص[يىئ]|ف[يىئ]|يع|اشم[يى]|سىء|شىء|مي[ءئ]?$|ي[ءئ]$|فش[يى])/.test(cleaned)) {
+        return 'سيء';
+      }
+      return cleaned;
+    }
+
+    function normalizeBranch(str) {
+      return cleanOcrValue(str)
+        .replace(/\(\s*([^()]+?)\s*\(\s*(?=Branch|$)/gi, '( $1 ) ')
+        .replace(/\)\s*([^()]+?)\s*\)\s*(?=Branch|$)/gi, '( $1 ) ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    function normalizePhoneModel(str) {
+      const cleaned = cleanOcrValue(str);
+      if (!cleaned) return '';
+      if (/^[()\[\]0oOQ1Il|\s]{1,3}$/.test(cleaned)) return '';
+      return cleaned;
+    }
+
+    function classifyLabel(txt) {
+      const s = stripBidi(txt).replace(/[|¦│┃:：'"‘’“”`]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s) return null;
+      if (/حال[ةه]/i.test(s)) return 'condition';
+      if (/مود[يب]ل/i.test(s)) return 'phoneModel';
+      if (/ملاحظات|ملاحضات|تعليق/i.test(s)) return null;
+      if (/(?:[اأإ]?\s*سم\s*العمي|العمي[لةه])/i.test(s)) return 'customerName';
+      if (/[رقك]م\s*الهات|الهات[فق]|التليفون|الموبايل/i.test(s)) return 'phone';
+      if (/IME[IL1!|]|السيريال/i.test(s)) return 'imei';
+      if (/[اإ]س[تد]لام|اسدلام|الاس[تد]لام/i.test(s)) return 'receivedAt';
+      if (/ال[تن]سليم|تسليم|تنسليم/i.test(s)) return 'deliveryAt';
+      if (/تكل[فق]|متوقع|السعر/i.test(s)) return 'cost';
+      return null;
+    }
+
+    function parsePaymentFromArabic(araTxt) {
+      const cleaned = stripBidi(araTxt || '').trim();
+      if (/كاش|cash/i.test(cleaned)) return 'كاش';
+      if (/فيزا|visa|card|بطاق[ةه]/i.test(cleaned)) return 'فيزا';
+      if (/انستاباي|instapay|تحويل/i.test(cleaned)) return 'تحويل / انستاباي';
+      const dashMatch = cleaned.match(/[-–]\s*([^\d]+)$/);
+      if (dashMatch) {
+        const after = cleanOcrValue(dashMatch[1]);
+        if (/^(?:كاتر|كار|كتر|كاس)/.test(after)) return 'كاش';
+        return after;
+      }
+      return '';
+    }
+
+    async function ocrCell(worker, dataUrl, psm) {
+      await worker.setParameters({ tessedit_pageseg_mode: String(psm) });
+      const res = await worker.recognize(dataUrl);
+      return stripBidi(res?.data?.text || '').trim();
+    }
+
+    async function extractFromTableGrid(img, grid, araWorker, engWorker) {
+      const result = {};
+      FIELDS.forEach(f => { result[f] = ''; });
+      const transcript = [];
+      let lastField = null;
+
+      const labelDisplay = {
+        customerName: 'أسم العميل',
+        phone: 'رقم الهاتف',
+        phoneModel: 'موديل الهاتف',
+        imei: 'IMEI',
+        receivedAt: 'وقت الاستلام',
+        deliveryAt: 'وقت التسليم',
+        condition: 'حالة الاستلام',
+        cost: 'التكلفة المتوقعة'
+      };
+
+      const totalRows = grid.rows.length || 1;
+      for (let i = 0; i < grid.rows.length; i++) {
+        const row = grid.rows[i];
+        const pct = 45 + ((i + 1) / totalRows) * 52;
+        updateOcrProgress(`جاري قراءة خلية الجدول ${i + 1} من ${totalRows}...`, pct);
+
+        const isMultiline = row.bh > grid.cw * 0.11;
+        const psm = isMultiline ? '6' : '7';
+
+        // Tall 2-col header (Branch + Device ID)
+        if (row.type === '2col' && row.bh > grid.cw * 0.15 && !result.branch && !result.deviceId) {
+          const rightUrl = cropCellToDataUrl(img, row.rightBox, grid.cw, true);
+          let hdrText = rightUrl ? await ocrCell(engWorker, rightUrl, '3') : '';
+          let hLines = hdrText.split('\n').map(l => l.trim()).filter(Boolean);
+
+          const extractHeader = (lines) => {
+            for (const line of lines) {
+              const normalizedLine = line.replace(/[¢©]/g, 'c');
+              const idMatch = normalizedLine.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
+              if (idMatch && !result.deviceId) {
+                result.deviceId = idMatch[1];
+                continue;
+              }
+              if (/branch/i.test(line) && !result.branch) {
+                result.branch = normalizeBranch(line);
+                continue;
+              }
+              if (!result.branch && /[a-zA-Z]{3,}/.test(line) && !/\d{6,}/.test(line)) {
+                result.branch = normalizeBranch(line);
+              }
+            }
+          };
+          extractHeader(hLines);
+
+          if (!result.branch && !result.deviceId) {
+            const leftUrl = cropCellToDataUrl(img, row.leftBox, grid.cw, true);
+            if (leftUrl) {
+              hdrText = await ocrCell(engWorker, leftUrl, '3');
+              extractHeader(hdrText.split('\n').map(l => l.trim()).filter(Boolean));
+            }
+          }
+
+          if (result.branch) transcript.push(result.branch);
+          if (result.deviceId) transcript.push(result.deviceId);
+          lastField = 'header';
+          continue;
+        }
+
+        // Standard 2-col key/value row
+        if (row.type === '2col') {
+          const rightUrl = cropCellToDataUrl(img, row.rightBox, grid.cw, false);
+          let field = null;
+          if (rightUrl) {
+            const rAra = await ocrCell(araWorker, rightUrl, '7');
+            field = classifyLabel(rAra);
+            if (!field) {
+              const rEng = await ocrCell(engWorker, rightUrl, '7');
+              field = classifyLabel(rEng);
+            }
+            if (!field) {
+              const retryScale = row.bh < 30 ? 3 : 1;
+              const retryUrl = cropCellToDataUrl(img, row.rightBox, grid.cw, false, retryScale);
+              if (retryUrl) {
+                field = classifyLabel(await ocrCell(araWorker, retryUrl, '7'));
+              }
+            }
+          }
+
+          const leftUrl = cropCellToDataUrl(img, row.leftBox, grid.cw, false);
+          if (!leftUrl) {
+            if (field) lastField = field;
+            continue;
+          }
+
+          if (field === 'customerName') {
+            result.customerName = cleanOcrValue(await ocrCell(araWorker, leftUrl, '7'));
+            transcript.push(`${labelDisplay[field]}: ${result.customerName}`);
+          } else if (field === 'phone') {
+            const raw = normalizeDigits(await ocrCell(engWorker, leftUrl, '7')).replace(/[^\d]/g, '');
+            result.phone = raw;
+            transcript.push(`${labelDisplay[field]}: ${result.phone}`);
+          } else if (field === 'phoneModel') {
+            const raw = await ocrCell(engWorker, leftUrl, '7');
+            result.phoneModel = normalizePhoneModel(raw);
+            transcript.push(`${labelDisplay[field]}: ${result.phoneModel}`);
+          } else if (field === 'imei') {
+            let raw = normalizeDigits(await ocrCell(engWorker, leftUrl, '7')).replace(/[^\dA-Za-z]/g, '');
+            if (!/\d/.test(raw)) {
+              raw = normalizeDigits(await ocrCell(araWorker, leftUrl, '7')).replace(/[^\d]/g, '');
+            }
+            result.imei = raw;
+            transcript.push(`${labelDisplay[field]}: ${result.imei}`);
+          } else if (field === 'receivedAt' || field === 'deliveryAt') {
+            const raw = await ocrCell(engWorker, leftUrl, '7');
+            result[field] = normalizeTimestamp(raw);
+            transcript.push(`${labelDisplay[field]}: ${result[field]}`);
+          } else if (field === 'condition') {
+            const raw = await ocrCell(araWorker, leftUrl, '7');
+            result.condition = normalizeCondition(raw);
+            transcript.push(`${labelDisplay[field]}: ${result.condition}`);
+          } else if (field === 'cost') {
+            const [engTxt, araTxt] = await Promise.all([
+              ocrCell(engWorker, leftUrl, '7'),
+              ocrCell(araWorker, leftUrl, '7')
+            ]);
+            const nums = normalizeDigits(engTxt).replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || [];
+            if (nums.length > 0) {
+              nums.sort((a, b) => b.replace('.', '').length - a.replace('.', '').length || parseFloat(b) - parseFloat(a));
+              result.cost = nums[0];
+            } else {
+              const fallbackNums = normalizeDigits(araTxt).replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || [];
+              if (fallbackNums.length > 0) result.cost = fallbackNums[0];
+            }
+            result.paymentMethod = parsePaymentFromArabic(araTxt);
+            const payPart = result.paymentMethod ? ` - ${result.paymentMethod}` : '';
+            transcript.push(`${labelDisplay[field]}: ${result.cost} جنيه${payPart}`);
+          } else {
+            // Unclassified 2-col row fallback
+            if (lastField === 'header' && !result.customerName) {
+              const araVal = cleanOcrValue(await ocrCell(araWorker, leftUrl, '7'));
+              if (/[\u0600-\u06FF]{2,}/.test(araVal) && !/\d{4,}/.test(araVal)) {
+                result.customerName = araVal;
+                transcript.push(`أسم العميل: ${result.customerName}`);
+                lastField = 'customerName';
+                continue;
+              }
+            }
+            const engTxt = normalizeDigits(await ocrCell(engWorker, leftUrl, '7'));
+            const digitsOnly = engTxt.replace(/[^\d]/g, '');
+            const ts = normalizeTimestamp(engTxt);
+            if (/^01[0125]\d{8}$/.test(digitsOnly) && !result.phone) {
+              result.phone = digitsOnly;
+              transcript.push(`رقم الهاتف: ${result.phone}`);
+            } else if (/\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(ts)) {
+              if (!result.receivedAt) {
+                result.receivedAt = ts;
+                transcript.push(`وقت الاستلام: ${ts}`);
+              } else if (!result.deliveryAt) {
+                result.deliveryAt = ts;
+                transcript.push(`وقت التسليم: ${ts}`);
+              }
+            } else if (/^\d+$/.test(engTxt.trim()) && lastField === 'phoneModel' && !result.imei) {
+              result.imei = engTxt.trim();
+              transcript.push(`IMEI: ${result.imei}`);
+            }
+          }
+
+          if (field) lastField = field;
+          continue;
+        }
+
+        // Full-width 1-col row
+        if (row.type === '1col') {
+          // Huge bottom block is always Terms & Conditions
+          if (row.bh > grid.cw * 0.45) break;
+
+          const fullUrl = cropCellToDataUrl(img, row.fullBox, grid.cw, isMultiline);
+          if (!fullUrl) continue;
+
+          const txt = await ocrCell(araWorker, fullUrl, psm);
+          if (!txt) continue;
+
+          if (/(?:الشروط[هة]?\s*(?:و|وال)?\s*[اأإ]?حك|للشرك[ةه]\s+الحق|الشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم|الضمان\s+يسري\s+على\s+العطل)/i.test(txt)) {
+            break;
+          }
+
+          const flat = txt.replace(/\s+/g, ' ').trim();
+          if (/^[تث]م\s*[اإ]?ختبار/i.test(flat) ||
+              /^ملحقات\s*[اإ]?ضا[فق]ي/i.test(flat) ||
+              /^(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام|المستل[م]?)/i.test(flat)) {
+            continue;
+          } else if (/^ا?تعليق\s*العمي[ل]/i.test(flat)) {
+            result.customerComment = cleanOcrValue(flat.replace(/^ا?تعليق\s*العمي[ل]\s*[:：]?/i, '')).replace(/\s+ا$/, '').trim();
+            transcript.push(`تعليق العميل: ${result.customerComment}`);
+          } else if (flat.length > 2) {
+            transcript.push(flat);
+          }
+        }
+      }
+
+      return { result, transcript: transcript.join('\n') };
+    }
+
+    async function runFallbackFullPageOcr(img, araWorker, engWorker) {
+      updateOcrProgress('لم يُكتشف جدول بحدود واضحة — جاري قراءة الصفحة كاملة...', 50);
+      const w = img.width;
+      const h = img.height;
+      const probe = document.createElement('canvas');
+      probe.width = w;
+      probe.height = h;
+      const pCtx = probe.getContext('2d');
+      pCtx.drawImage(img, 0, 0);
+      const { data } = pCtx.getImageData(0, 0, w, h);
+      const lum = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        lum[p] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+      }
+      const b = findWhiteReceiptBounds(lum, w, h);
+
+      let targetW = b.cw;
+      if (targetW < 950) targetW = Math.min(1200, Math.round(b.cw * 2.5));
+      else if (targetW > 1800) targetW = 1800;
+      const scale = targetW / b.cw;
+      const targetH = Math.max(1, Math.round(b.ch * scale));
+
+      const out = document.createElement('canvas');
+      out.width = targetW;
+      out.height = targetH;
+      const oCtx = out.getContext('2d');
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(0, 0, targetW, targetH);
+      oCtx.imageSmoothingEnabled = true;
+      oCtx.imageSmoothingQuality = 'high';
+      oCtx.drawImage(img, b.left, b.top, b.cw, b.ch, 0, 0, targetW, targetH);
+      const fullUrl = out.toDataURL('image/png');
+
+      const [araTxt, engTxt] = await Promise.all([
+        ocrCell(araWorker, fullUrl, '3'),
+        ocrCell(engWorker, fullUrl, '3')
+      ]);
+
+      const parsed = parseReceiptText(araTxt);
+      const engParsed = parseReceiptText(engTxt);
+      if (!parsed.deviceId && engParsed.deviceId) parsed.deviceId = engParsed.deviceId;
+      if (!parsed.branch && engParsed.branch) parsed.branch = engParsed.branch;
+      if (!/^01[0125]\d{8}$/.test(parsed.phone) && /^01[0125]\d{8}$/.test(engParsed.phone)) {
+        parsed.phone = engParsed.phone;
+      }
+      const engDates = (normalizeDigits(engTxt).match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || []).map(normalizeTimestamp);
+      if (engDates[0]) parsed.receivedAt = engDates[0];
+      if (engDates[1]) parsed.deliveryAt = engDates[1];
+      if ((!parsed.cost || parsed.cost === '0') && engParsed.cost && engParsed.cost !== '0') {
+        parsed.cost = engParsed.cost;
+      }
+      if (parsed.condition) parsed.condition = normalizeCondition(parsed.condition);
+
+      return { result: parsed, transcript: araTxt };
+    }
+
+    async function runGeminiVision(dataUrl, apiKey) {
+      const m = String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+      if (!m) throw new Error('تنسيق الصورة غير مدعوم.');
+      const mimeType = m[1];
+      const base64 = m[2];
+
+      const prompt = `Extract all receipt fields from this Arabic/English maintenance receipt image (such as Deepfix / Dream2000).
+Ignore the Terms & Conditions (الشروط والأحكام) section completely.
+Return ONLY a valid JSON object with these exact keys (use "" for empty/missing values):
+{
+  "deviceId": "alphanumeric receipt/device ID e.g. hXLc1775664630",
+  "branch": "branch name e.g. Obour ( golf 1 ) Branch",
+  "customerName": "customer name in Arabic",
+  "phone": "phone number digits preserving leading zero",
+  "phoneModel": "phone model (use empty string if value is just () )",
+  "imei": "IMEI value",
+  "receivedAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
+  "deliveryAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
+  "condition": "condition word in Arabic e.g. سيء",
+  "cost": "numeric amount digits only e.g. 2350",
+  "paymentMethod": "payment method in Arabic e.g. كاش",
+  "customerComment": "customer comment in Arabic without label prefix"
+}`;
+
+      const body = {
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: base64 } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: 'application/json'
+        }
+      };
+
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      let lastErr = null;
+      let jsonResp = null;
+
+      for (const model of models) {
+        updateOcrProgress(`جاري التحليل بالذكاء الاصطناعي (${model})...`, 45);
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(body)
+        });
+        if (res.status === 404) {
+          lastErr = new Error(`Model ${model} not found`);
+          continue;
+        }
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`خطأ من Gemini API (${res.status}): ${errText.slice(0, 180)}`);
+        }
+        jsonResp = await res.json();
+        break;
+      }
+
+      if (!jsonResp) throw (lastErr || new Error('تعذر الاتصال بخدمة Gemini API.'));
+
+      const rawTextOut = jsonResp?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleanJson = rawTextOut.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsedJson = JSON.parse(cleanJson);
+
+      const result = {};
+      FIELDS.forEach(f => {
+        result[f] = parsedJson[f] !== undefined && parsedJson[f] !== null ? String(parsedJson[f]).trim() : '';
+      });
+      if (result.cost) {
+        const cm = normalizeDigits(result.cost).replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+        result.cost = cm ? cm[0] : '';
+      }
+      if (result.phone) result.phone = normalizeDigits(result.phone).replace(/\s+/g, '');
+      if (result.receivedAt) result.receivedAt = normalizeTimestamp(result.receivedAt);
+      if (result.deliveryAt) result.deliveryAt = normalizeTimestamp(result.deliveryAt);
+      result.phoneModel = normalizePhoneModel(result.phoneModel);
+
+      const transcript = [
+        result.branch,
+        result.deviceId,
+        `أسم العميل: ${result.customerName}`,
+        `رقم الهاتف: ${result.phone}`,
+        `موديل الهاتف: ${result.phoneModel}`,
+        `IMEI: ${result.imei}`,
+        `وقت الاستلام: ${result.receivedAt}`,
+        `وقت التسليم: ${result.deliveryAt}`,
+        `حالة الاستلام: ${result.condition}`,
+        `التكلفة المتوقعة: ${result.cost}${result.cost ? ' جنيه' : ''}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
+        `تعليق العميل: ${result.customerComment}`
+      ].filter(Boolean).join('\n');
+
+      return { result, transcript };
+    }
+
+    async function runOcrOnImage() {
+      if (!currentImageDataUrl) {
+        showToast('الرجاء اختيار صورة أولاً.', true);
+        return;
+      }
+
+      const mode = extractionModeEl.value || 'smart_ocr';
+      const emptyFields = {};
+      FIELDS.forEach(f => { emptyFields[f] = ''; });
+
+      if (mode === 'gemini_ai') {
+        const apiKey = geminiApiKeyEl.value.trim();
+        if (!apiKey) {
+          showToast('الرجاء إدخال مفتاح Gemini API أولاً (أو استخدم وضع الاستخراج الذكي المجاني).', true);
+          geminiApiKeyEl.focus();
+          return;
+        }
+        ocrBtn.disabled = true;
+        ocrBtn.textContent = 'جاري التحليل بالذكاء الاصطناعي...';
+        ocrProgressWrap.classList.remove('hidden');
+        updateOcrProgress('جاري إرسال الصورة إلى Gemini Vision...', 20);
+        try {
+          const { result, transcript } = await runGeminiVision(currentImageDataUrl, apiKey);
+          document.getElementById('rawText').value = transcript;
+          fillForm({ ...emptyFields, ...result });
+          const foundCount = Object.values(result).filter(Boolean).length;
+          updateOcrProgress('اكتمل الاستخراج بالذكاء الاصطناعي!', 100);
+          showToast(`تم استخراج ${foundCount} حقل بدقة عالية! راجع البيانات ثم اضغط "حفظ الإيصال".`);
+        } catch (err) {
+          console.error(err);
+          updateOcrProgress('تعذر التحليل — راجع المفتاح أو الاتصال بالإنترنت.', 0);
+          showToast(err?.message || 'حدث خطأ أثناء التحليل بـ Gemini AI.', true);
+        } finally {
+          ocrBtn.disabled = false;
+          ocrBtn.textContent = 'استخراج البيانات من الصورة تلقائياً';
+        }
+        return;
+      }
+
+      if (typeof Tesseract === 'undefined') {
+        showToast('تعذر تحميل محرك القراءة (Tesseract.js). تأكد من اتصال الإنترنت وأعد تحميل الصفحة.', true);
+        return;
+      }
+
+      ocrBtn.disabled = true;
+      ocrBtn.textContent = 'جاري استخراج البيانات بذكاء...';
+      ocrProgressWrap.classList.remove('hidden');
+      updateOcrProgress('جاري تحليل شبكة جدول الإيصال...', 5);
+
+      const slowTimer = setTimeout(() => {
+        if (ocrBtn.disabled) {
+          ocrStatus.textContent = 'أول مرة تُحمَّل فيها حزمتا اللغة (~3.6MB)... انتظر لحظة وسيكتمل التحميل.';
+        }
+      }, 15000);
+
+      try {
+        const img = await loadImageElement(currentImageDataUrl);
+        const grid = detectReceiptTableGrid(img);
+        const { araWorker, engWorker } = await getDualOcrWorkers();
+
+        const { result, transcript } = grid
+          ? await extractFromTableGrid(img, grid, araWorker, engWorker)
+          : await runFallbackFullPageOcr(img, araWorker, engWorker);
+
+        clearTimeout(slowTimer);
+        document.getElementById('rawText').value = transcript;
+        fillForm({ ...emptyFields, ...result });
+
+        const foundCount = Object.values(result).filter(Boolean).length;
+        if (foundCount === 0) {
+          updateOcrProgress('لم يتم العثور على نص واضح في الصورة.', 0);
+          showToast('لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح أو وضع Gemini AI.', true);
+        } else {
+          updateOcrProgress('اكتمل الاستخراج الذكي بنجاح!', 100);
+          showToast(`تمت قراءة الجدول واستخراج ${foundCount} حقل تلقائياً! راجع الحقول ثم اضغط "حفظ الإيصال".`);
+        }
+      } catch (err) {
+        clearTimeout(slowTimer);
+        console.error(err);
+        updateOcrProgress('تعذر إكمال القراءة — تأكد من الاتصال بالإنترنت.', 0);
+        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.', true);
+      } finally {
+        clearTimeout(slowTimer);
+        ocrBtn.disabled = false;
+        ocrBtn.textContent = 'استخراج البيانات من الصورة تلقائياً';
+      }
+    }
+
+    ocrBtn.addEventListener('click', runOcrOnImage);
+
+    document.getElementById('imageInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (file) previewImageFile(file);
+    });
+
+    const imagePreviewBox = document.getElementById('imagePreviewBox');
+    ['dragenter', 'dragover'].forEach(evtName => {
+      imagePreviewBox.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        imagePreviewBox.classList.add('border-[var(--primary)]');
+      });
+    });
+    ['dragleave', 'drop'].forEach(evtName => {
+      imagePreviewBox.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        imagePreviewBox.classList.remove('border-[var(--primary)]');
+      });
+    });
+    imagePreviewBox.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) previewImageFile(file);
+    });
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            previewImageFile(file);
+            break;
+          }
+        }
+      }
+    });
+
+    // Live color styling for deviceStatus dropdown
+    const deviceStatusEl = document.getElementById('deviceStatus');
+    function syncDeviceStatusColor() {
+      const val = deviceStatusEl.value;
+      const st = getStatusStyle(val);
+      if (val) {
+        deviceStatusEl.style.backgroundColor = st.bg;
+        deviceStatusEl.style.color = st.text;
+        deviceStatusEl.style.borderColor = st.border;
+      } else {
+        deviceStatusEl.style.backgroundColor = '';
+        deviceStatusEl.style.color = '';
+        deviceStatusEl.style.borderColor = '';
+      }
+    }
+    deviceStatusEl.addEventListener('change', syncDeviceStatusColor);
+
+    const _origFillForm = fillForm;
+    fillForm = function(data) {
+      _origFillForm(data);
+      syncDeviceStatusColor();
+    };
+    const _origResetForm = resetForm;
+    resetForm = function() {
+      _origResetForm();
+      syncDeviceStatusColor();
+    };
+
+    // MongoDB Sync (via dashboard-store /api/v1/receipts)
+    const DB_URL_STORAGE = 'deepfix_db_api_url';
+    const DB_KEY_STORAGE = 'deepfix_db_api_key';
+    const dbStatusBadge = document.getElementById('dbStatusBadge');
+    const toggleDbPanelBtn = document.getElementById('toggleDbPanelBtn');
+    const dbPanelBody = document.getElementById('dbPanelBody');
+    const dbApiUrlEl = document.getElementById('dbApiUrl');
+    const dbApiKeyEl = document.getElementById('dbApiKey');
+    const dbSyncBtn = document.getElementById('dbSyncBtn');
+    const dbPushAllBtn = document.getElementById('dbPushAllBtn');
+
+    try {
+      dbApiUrlEl.value = localStorage.getItem(DB_URL_STORAGE) || '';
+      dbApiKeyEl.value = localStorage.getItem(DB_KEY_STORAGE) || '';
+    } catch {}
+
+    function getDbConfig() {
+      const url = dbApiUrlEl.value.trim().replace(/\/+$/, '');
+      const key = dbApiKeyEl.value.trim();
+      return { url, key, enabled: Boolean(url && key) };
+    }
+
+    function setDbBadge(text, state) {
+      dbStatusBadge.textContent = text;
+      if (state === 'connected') {
+        dbStatusBadge.style.backgroundColor = '#dcfce7';
+        dbStatusBadge.style.color = '#166534';
+        dbStatusBadge.style.borderColor = '#86efac';
+      } else if (state === 'error') {
+        dbStatusBadge.style.backgroundColor = '#fee2e2';
+        dbStatusBadge.style.color = '#991b1b';
+        dbStatusBadge.style.borderColor = '#fca5a5';
+      } else {
+        dbStatusBadge.style.backgroundColor = '';
+        dbStatusBadge.style.color = '';
+        dbStatusBadge.style.borderColor = '';
+      }
+    }
+
+    toggleDbPanelBtn.addEventListener('click', () => {
+      dbPanelBody.classList.toggle('hidden');
+    });
+    dbApiUrlEl.addEventListener('input', () => {
+      try { localStorage.setItem(DB_URL_STORAGE, dbApiUrlEl.value.trim()); } catch {}
+      setDbBadge(getDbConfig().enabled ? 'جاهز للمزامنة' : 'محلي فقط (localStorage)', 'idle');
+    });
+    dbApiKeyEl.addEventListener('input', () => {
+      try { localStorage.setItem(DB_KEY_STORAGE, dbApiKeyEl.value.trim()); } catch {}
+      setDbBadge(getDbConfig().enabled ? 'جاهز للمزامنة' : 'محلي فقط (localStorage)', 'idle');
+    });
+
+    async function dbRequest(pathSuffix, options = {}) {
+      const { url, key, enabled } = getDbConfig();
+      if (!enabled) throw new Error('لم يتم إعداد رابط ومفتاح قاعدة البيانات.');
+      const res = await fetch(`${url}${pathSuffix}`, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          ...(options.headers || {})
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || `خطأ من الخادم (${res.status})`);
+      }
+      return data;
+    }
+
+    async function syncFromDatabase(silent = false) {
+      if (!getDbConfig().enabled) return;
+      try {
+        const data = await dbRequest('');
+        if (Array.isArray(data.records)) {
+          records = data.records.map(r => ({
+            ...r,
+            id: r.id || r._id || ('rcpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6))
+          }));
+          persistRecords();
+          render();
+          setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+          if (!silent) showToast(`تمت المزامنة وجلب ${records.length} إيصال من MongoDB.`);
+        }
+      } catch (err) {
+        console.error(err);
+        setDbBadge('خطأ في الاتصال بالقاعدة', 'error');
+        if (!silent) showToast(`تعذر الاتصال بـ MongoDB: ${err.message}`, true);
+      }
+    }
+
+    dbSyncBtn.addEventListener('click', () => syncFromDatabase(false));
+
+    dbPushAllBtn.addEventListener('click', async () => {
+      if (!getDbConfig().enabled) {
+        showToast('أدخل رابط API ومفتاح API أولاً.', true);
+        return;
+      }
+      if (records.length === 0) {
+        showToast('لا توجد إيصالات محلية لرفعها.', true);
+        return;
+      }
+      try {
+        let ok = 0;
+        for (const r of records) {
+          await dbRequest('', { method: 'POST', body: JSON.stringify(r) });
+          ok++;
+        }
+        setDbBadge(`متصل بـ MongoDB (${ok})`, 'connected');
+        showToast(`تم رفع ${ok} إيصال إلى مجموعة receipt_records في MongoDB.`);
+        await syncFromDatabase(true);
+      } catch (err) {
+        console.error(err);
+        setDbBadge('خطأ في الرفع للقاعدة', 'error');
+        showToast(`فشل رفع السجلات إلى MongoDB: ${err.message}`, true);
+      }
+    });
+
+    document.getElementById('receiptForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editingId = document.getElementById('editingId').value;
+      const entry = {
+        id: editingId || ('rcpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+        savedAt: new Date().toISOString()
+      };
+      FIELDS.forEach(field => {
+        entry[field] = document.getElementById(field).value.trim();
+      });
+
+      if (editingId) {
+        records = records.map(r => r.id === editingId ? entry : r);
+      } else {
+        records.unshift(entry);
+      }
+      persistRecords();
+      resetForm();
+      render();
+
+      if (getDbConfig().enabled) {
+        try {
+          if (editingId && !editingId.startsWith('sample-')) {
+            await dbRequest(`/${encodeURIComponent(editingId)}`, {
+              method: 'PUT',
+              body: JSON.stringify(entry)
+            });
+          } else {
+            const saved = await dbRequest('', {
+              method: 'POST',
+              body: JSON.stringify(entry)
+            });
+            if (saved?.record?._id) {
+              records = records.map(r => r.id === entry.id ? { ...r, id: saved.record._id, _id: saved.record._id } : r);
+              persistRecords();
+              render();
+            }
+          }
+          setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+          showToast(editingId ? 'تم تحديث الإيصال محلياً وفي MongoDB.' : 'تم حفظ الإيصال محلياً وفي MongoDB.');
+        } catch (err) {
+          console.error(err);
+          setDbBadge('محفوظ محلياً (تعذر الحفظ بالقاعدة)', 'error');
+          showToast(`تم الحفظ محلياً، ولكن تعذر الحفظ في MongoDB: ${err.message}`, true);
+        }
+      } else {
+        showToast(editingId ? 'تم تحديث بيانات الإيصال بنجاح.' : 'تم حفظ الإيصال الجديد بنجاح.');
+      }
+    });
+
+    document.getElementById('resetFormBtn').addEventListener('click', resetForm);
+    document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('exportXlsBtn').addEventListener('click', exportToExcelXls);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportToCsv);
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (records.length === 0) return;
+      if (confirm('هل أنت متأكد من حذف جميع الإيصالات المحفوظة محلياً؟ (لن يُحذف ما تم حفظه في MongoDB إلا بحذف كل سجل)')) {
+        records = [];
+        persistRecords();
+        resetForm();
+        render();
+        showToast('تم حذف جميع الإيصالات المحلية.');
+      }
+    });
+
+    document.getElementById('recordsBody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+
+      if (action === 'edit') {
+        const record = records.find(r => r.id === id);
+        if (!record) return;
+        document.getElementById('editingId').value = record.id;
+        fillForm(record);
+        document.getElementById('formHeading').textContent = `تعديل الإيصال: ${record.deviceId}`;
+        document.getElementById('saveBtn').textContent = 'تحديث الإيصال';
+        document.getElementById('cancelEditBtn').classList.remove('hidden');
+        document.getElementById('receiptForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (action === 'delete') {
+        if (confirm('هل تريد حذف هذا الإيصال؟')) {
+          records = records.filter(r => r.id !== id);
+          persistRecords();
+          render();
+          if (getDbConfig().enabled && !String(id).startsWith('sample-')) {
+            try {
+              await dbRequest(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+              showToast('تم حذف الإيصال محلياً ومن MongoDB.');
+            } catch (err) {
+              console.error(err);
+              showToast(`تم الحذف محلياً، ولكن تعذر الحذف من MongoDB: ${err.message}`, true);
+            }
+          } else {
+            showToast('تم حذف الإيصال.');
+          }
+        }
+      }
+    });
+
+    // Initial render & auto-sync if configured
+    render();
+    if (getDbConfig().enabled) {
+      setDbBadge('جاري الاتصال...', 'idle');
+      syncFromDatabase(true);
+    }
+  </script>
+</body>
+</html>

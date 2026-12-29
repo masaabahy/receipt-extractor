@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { NextResponse } from 'next/server';
-import { connectToDatabase, getMongoUri } from '@/lib/db';
+import { connectToDatabase } from '@/lib/db';
 import ReceiptRecord, { RECEIPT_DEVICE_STATUSES } from '@/models/receipt-record.model';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export async function PUT(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!getMongoUri()) {
+  if (!process.env.MONGODB_URI) {
     return NextResponse.json(
       { error: 'MONGODB_URI غير مضبوط في إعدادات Vercel' },
       { status: 503 }
@@ -71,7 +71,7 @@ export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!getMongoUri()) {
+  if (!process.env.MONGODB_URI) {
     return NextResponse.json(
       { error: 'MONGODB_URI غير مضبوط في إعدادات Vercel' },
       { status: 503 }

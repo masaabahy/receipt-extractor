@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { connectToDatabase, getMongoDbName, getMongoUri } from '@/lib/db';
+import { connectToDatabase } from '@/lib/db';
 import ReceiptRecord from '@/models/receipt-record.model';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  if (!getMongoUri()) {
+  if (!process.env.MONGODB_URI) {
     return NextResponse.json(
       { ok: false, configured: false, error: 'MONGODB_URI غير مضبوط في متغيرات البيئة على Vercel.' },
       { status: 503 }
@@ -18,7 +18,7 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       configured: true,
-      database: conn.connection.db?.databaseName || getMongoDbName(),
+      database: conn.connection.db?.databaseName || process.env.MONGODB_DB || 'store',
       collection: 'receipt_records',
       count,
     });
