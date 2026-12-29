@@ -439,8 +439,8 @@ IMEI: 0
         .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, '')
         .replace(/\r/g, '');
 
-      // Cut off Terms & Conditions (including slight OCR typos like "الشروطه الاحكل")
-      const termsCutoff = normalized.search(/(?:^|\n)\s*[|¦_\s*•©]*(?:الشروط[هة]?\s*(?:و|وال)?\s*[اأإ]?حك|للشرك[ةه]\s+الحق|الشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم|الضمان\s+يسري\s+على\s+العطل)/i);
+      // Cut off Terms & Conditions (including slight OCR typos like "الشروطه الاحكل" and OCR bullets like "0 للشركة الحق")
+      const termsCutoff = normalized.search(/(?:^|\n)\s*[|¦_\s*•©0-9٠-٩\-–—.]*(?:الشروط[هة]?\s*(?:و|وال)?\s*[اأإ]?حك|للشرك[ةه]\s+الحق|الشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم|الضمان\s+يسري\s+على\s+العطل)/i);
       if (termsCutoff > 0) {
         normalized = normalized.slice(0, termsCutoff);
       }
@@ -500,7 +500,7 @@ IMEI: 0
         return '';
       }
 
-      const stopLabelRe = /(?:^|\s)(?:[اأإ]?سم\s+العمي[ل]|رقم\s+الهات[فق]|موديل\s+الهات[فق]|IMEI|IMEL|وقت\s+ال[اإ]س[تد]لام|وقت\s+التسليم|حال[ةه]\s+ال[اإ]س[تد]لام|التكل[فق][ةه]\s*المتوقع|تم\s+[اإ]?ختبار|ملحقات\s+[اإ]?ضافي|ملاحظات\s+المست[ل]?م|ا?تعليق\s+العمي[ل]|الشروط)/i;
+      const stopLabelRe = /(?:^|\s)(?:[اأإ]?سم\s+العمي[ل]|رقم\s+الهات[فق]|موديل\s+الهات[فق]|IMEI|IMEL|وقت\s+ال[اإ]س[تد]لام|وقت\s+ال[تن]سليم|حال[ةه]\s+ال[اإ]س[تد]لام|التكل[فق][ةه]\s*المتوقع|[تث]م\s+[اإ]?ختبار|ملحقات\s+[اإ]?ضافي|ملاحظات\s+المست[ل]?م|ا?تعليق\s+العمي[ل]|الشروط)/i;
 
       // Branch
       const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/[اأإ]?سم|العمي/.test(l));
@@ -528,9 +528,9 @@ IMEI: 0
       result.phoneModel = findRowValue(/(?:موديل\s*الهات[فق]|الموديل)\s*[:：]?/i);
       result.imei = findRowValue(/(?:[:：]?\s*IME[IL1]\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
 
-      // Timestamps (supports OCR typo "الاسدلام" vs "الاستلام")
+      // Timestamps (supports OCR typos "الاسدلام" / "النسليم")
       result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]س[تد]لام|تاريخ\s*ال[اإ]س[تد]لام)\s*[:：]?/i);
-      result.deliveryAt = findRowValue(/(?:وقت\s*التسليم|تاريخ\s*التسليم)\s*[:：]?/i);
+      result.deliveryAt = findRowValue(/(?:وقت\s*ال[تن]سليم|تاريخ\s*ال[تن]سليم)\s*[:：]?/i);
 
       // Fallback timestamp extraction (supports both "YYYY-MM-DD HH:MM:SS" and "HH:MM:SS YYYY-MM-DD")
       const dtMatches = normalized.match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || [];
@@ -566,15 +566,19 @@ IMEI: 0
       }
 
       // Tested & Accessories
-      result.tested = findRowValue(/(?:تم\s*[اإ]?ختبار)\s*[:：]?/i).replace(/^ا$/, '').trim();
+      result.tested = findRowValue(/(?:[تث]م\s*[اإ]?ختبار)\s*[:：]?/i).replace(/^ا$/, '').trim();
       result.accessories = findRowValue(/(?:ملحقات\s*[اإ]?ضافي[ةه]?)\s*[:：]?/i);
 
       // Receiver Notes (multiline, stops before customerComment or Terms)
       result.receiverNotes = findMultilineValue(/(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام)\s*[:：]?/i, stopLabelRe);
 
-      // Customer Comment (ONLY match explicit "تعليق العميل" / "شكوى العميل", never bare "العطل"!)
-      result.customerComment = findMultilineValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i, stopLabelRe)
+      // Customer Comment (prefer same-line value so garbled "الشروط و الاحكام" heading below never leaks in)
+      result.customerComment = findRowValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i)
         .replace(/\s+ا$/, '').trim();
+      if (!result.customerComment) {
+        result.customerComment = findMultilineValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i, stopLabelRe)
+          .replace(/\s+ا$/, '').trim();
+      }
 
       return result;
     }
@@ -969,9 +973,9 @@ IMEI: 0
         }
       });
 
-      // PSM 6 (Uniform block of text) dramatically improves 2-column HTML receipt tables
+      // PSM 3 (Fully automatic page segmentation) reliably captures every row of the 2-column HTML receipt table
       try {
-        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+        await worker.setParameters({ tessedit_pageseg_mode: '3' });
       } catch {}
 
       cachedWorker = worker;
