@@ -417,15 +417,17 @@ IMEI: 0
 
     function cleanOcrValue(val) {
       return String(val || '')
-        .replace(/[|¦│┃\[\]]+/g, ' ')
-        .replace(/^[\s:：\-–—_.,،]+/, '')
-        .replace(/[\s:：\-–—_.,،]+$/, '')
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u064B-\u065F\u0640]+/g, '')
+        .replace(/[|¦│┃\[\]“”"‘’]+/g, ' ')
+        .replace(/^[\s:：\-–—_.,،*•]+/, '')
+        .replace(/[\s:：\-–—_.,،*•]+$/, '')
         .replace(/\s{2,}/g, ' ')
         .trim();
     }
 
     function normalizeArabic(str) {
       return String(str || '')
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, '')
         .replace(/[أإآ]/g, 'ا')
         .replace(/ى/g, 'ي')
         .replace(/ة/g, 'ه')
@@ -433,17 +435,19 @@ IMEI: 0
     }
 
     function parseReceiptText(text) {
-      let normalized = normalizeDigits(text || '').replace(/\r/g, '');
+      let normalized = normalizeDigits(text || '')
+        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, '')
+        .replace(/\r/g, '');
 
-      // Cut off Terms & Conditions so bullets never leak into customerComment / receiverNotes
-      const termsCutoff = normalized.search(/(?:^|\n)\s*[|¦_\s]*(?:الشروط\s*(?:و|وال)?\s*[اأإ]?\s*حكام|للشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم)/i);
+      // Cut off Terms & Conditions (including slight OCR typos like "الشروطه الاحكل")
+      const termsCutoff = normalized.search(/(?:^|\n)\s*[|¦_\s*•©]*(?:الشروط[هة]?\s*(?:و|وال)?\s*[اأإ]?حك|للشرك[ةه]\s+الحق|الشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم|الضمان\s+يسري\s+على\s+العطل)/i);
       if (termsCutoff > 0) {
         normalized = normalized.slice(0, termsCutoff);
       }
 
       const lines = normalized
         .split('\n')
-        .map(l => l.replace(/[|¦│┃]+/g, ' ').replace(/\s{2,}/g, ' ').trim())
+        .map(l => l.replace(/[|¦│┃\[\]]+/g, ' ').replace(/\s{2,}/g, ' ').trim())
         .filter(Boolean);
 
       const result = {
@@ -464,14 +468,11 @@ IMEI: 0
           const before = cleanOcrValue(line.slice(0, startIdx));
           const after = cleanOcrValue(line.slice(endIdx));
 
-          // Prefer whichever side has actual content
           if (after && !before) return after;
           if (before && !after) return before;
           if (after && before) {
-            // In RTL tables OCR'd left-to-right, the value is usually `before` when label ends with colon
             return /[:：]\s*$/.test(match[0]) ? before : after;
           }
-          // If same line has only label, peek next line if it doesn't look like another label
           return '';
         }
         return '';
@@ -499,32 +500,36 @@ IMEI: 0
         return '';
       }
 
-      const stopLabelRe = /(?:^|\s)(?:[اأ]سم\s+العميل|رقم\s+الهاتف|موديل\s+الهاتف|IMEI|وقت\s+ال[اإ]ستلام|وقت\s+التسليم|حال[ةه]\s+ال[اإ]ستلام|التكلف[ةه]\s+المتوقع[ةه]|تم\s+[اإ]?ختبار|ملحقات\s+[اإ]?ضافي[ةه]|ملاحظات\s+المستلم|تعليق\s+العميل|الشروط)/i;
+      const stopLabelRe = /(?:^|\s)(?:[اأإ]?سم\s+العمي[ل]|رقم\s+الهات[فق]|موديل\s+الهات[فق]|IMEI|IMEL|وقت\s+ال[اإ]س[تد]لام|وقت\s+التسليم|حال[ةه]\s+ال[اإ]س[تد]لام|التكل[فق][ةه]\s*المتوقع|تم\s+[اإ]?ختبار|ملحقات\s+[اإ]?ضافي|ملاحظات\s+المست[ل]?م|ا?تعليق\s+العمي[ل]|الشروط)/i;
 
       // Branch
-      const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/[اأ]سم|العميل/.test(l));
+      const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/[اأإ]?سم|العمي/.test(l));
       if (branchLine) result.branch = cleanOcrValue(branchLine);
 
-      // Device ID (e.g. hXLc1775664630)
+      // Device ID (e.g. hXLc1775664630 or slight OCR letter drift)
       const idMatch = normalized.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
       if (idMatch) result.deviceId = idMatch[1];
 
       // Customer Name (supports both "أسم العميل: علا وجدي" and "علا وجدي أسم العميل:")
-      result.customerName = findRowValue(/(?:[اأإ]?\s*سم\s*العميل)\s*[:：]?/i);
+      result.customerName = findRowValue(/(?:[اأإ]?\s*سم\s*العمي[لةه]|العميلة|eal\s+العميل[ةه]?)\s*[:：]?/i);
 
       // Phone
-      result.phone = findRowValue(/(?:رقم\s*الهاتف|التليفون|الموبايل)\s*[:：]?/i).replace(/\s+/g, '');
+      result.phone = findRowValue(/(?:رقم\s*الهات[فق]|التليفون|الموبايل)\s*[:：]?/i).replace(/[^\d]/g, '');
       if (!/^01[0125]\d{8}$/.test(result.phone)) {
         const phoneMatch = normalized.match(/\b(01[0125]\d{8})\b/);
         if (phoneMatch) result.phone = phoneMatch[1];
+        else {
+          const nearPhone = normalized.match(/\b(01\d{9})\b/);
+          if (nearPhone) result.phone = nearPhone[1];
+        }
       }
 
       // Model & IMEI
-      result.phoneModel = findRowValue(/(?:موديل\s*الهاتف|الموديل)\s*[:：]?/i);
-      result.imei = findRowValue(/(?:[:：]?\s*IMEI\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
+      result.phoneModel = findRowValue(/(?:موديل\s*الهات[فق]|الموديل)\s*[:：]?/i);
+      result.imei = findRowValue(/(?:[:：]?\s*IME[IL1]\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
 
-      // Timestamps
-      result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]ستلام|تاريخ\s*ال[اإ]ستلام)\s*[:：]?/i);
+      // Timestamps (supports OCR typo "الاسدلام" vs "الاستلام")
+      result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]س[تد]لام|تاريخ\s*ال[اإ]س[تد]لام)\s*[:：]?/i);
       result.deliveryAt = findRowValue(/(?:وقت\s*التسليم|تاريخ\s*التسليم)\s*[:：]?/i);
 
       // Fallback timestamp extraction (supports both "YYYY-MM-DD HH:MM:SS" and "HH:MM:SS YYYY-MM-DD")
@@ -533,7 +538,7 @@ IMEI: 0
       if (!result.deliveryAt && dtMatches[1]) result.deliveryAt = dtMatches[1].trim();
 
       // Condition
-      result.condition = findRowValue(/(?:حال[ةه]\s*ال[اإ]ستلام|الحال[ةه])\s*[:：]?/i);
+      result.condition = findRowValue(/(?:حال[ةه]\s*ال[اإ]س[تد]لام|الحال[ةه])\s*[:：]?/i);
       if (!result.condition) {
         const condLine = lines.find(l => /حال[ةه]/.test(l));
         if (condLine) {
@@ -543,13 +548,13 @@ IMEI: 0
       }
 
       // Cost & Payment Method
-      const costRaw = findRowValue(/(?:التكلف[ةه]\s*المتوقع[ةه]|التكلف[ةه]|السعر)\s*[:：]?/i);
-      const costSource = costRaw || (lines.find(l => /(?:جني[ةه]|egp|كاش|فيزا)/i.test(l) && /\d{2,6}/.test(l)) || '');
+      const costRaw = findRowValue(/(?:التكل[فق][ةه]\s*المتوقع[ةه]?|التكل[فق][ةه]|السعر)\s*[:：]?/i);
+      const costSource = costRaw || (lines.find(l => /(?:جني[ةه]|egp|كاش|فيزا)/i.test(l) && /\d{1,6}/.test(l)) || '');
       if (costSource) {
         const numMatch = costSource.match(/(\d+(?:[.,]\d+)?)/);
         if (numMatch) result.cost = numMatch[1].replace(',', '.');
-        const payMatch = costSource.match(/[-–]\s*(.+)$/);
-        if (payMatch && !/^\d/.test(payMatch[1].trim())) {
+        const payMatch = costSource.match(/[-–]\s*([^\d]+)$/);
+        if (payMatch) {
           result.paymentMethod = cleanOcrValue(payMatch[1]);
         } else if (/كاش|cash/i.test(costSource)) {
           result.paymentMethod = 'كاش';
@@ -561,14 +566,15 @@ IMEI: 0
       }
 
       // Tested & Accessories
-      result.tested = findRowValue(/(?:تم\s*[اإ]?ختبار)\s*[:：]?/i);
-      result.accessories = findRowValue(/(?:ملحقات\s*[اإ]?ضافي[ةه])\s*[:：]?/i);
+      result.tested = findRowValue(/(?:تم\s*[اإ]?ختبار)\s*[:：]?/i).replace(/^ا$/, '').trim();
+      result.accessories = findRowValue(/(?:ملحقات\s*[اإ]?ضافي[ةه]?)\s*[:：]?/i);
 
       // Receiver Notes (multiline, stops before customerComment or Terms)
-      result.receiverNotes = findMultilineValue(/(?:ملاحظات\s*المستلم)\s*[:：]?/i, stopLabelRe);
+      result.receiverNotes = findMultilineValue(/(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام)\s*[:：]?/i, stopLabelRe);
 
       // Customer Comment (ONLY match explicit "تعليق العميل" / "شكوى العميل", never bare "العطل"!)
-      result.customerComment = findMultilineValue(/(?:تعليق\s*العميل|شكوى\s*العميل)\s*[:：]?/i, stopLabelRe);
+      result.customerComment = findMultilineValue(/(?:ا?تعليق\s*العمي[ل]|شكوى\s*العمي[ل])\s*[:：]?/i, stopLabelRe)
+        .replace(/\s+ا$/, '').trim();
 
       return result;
     }
@@ -833,16 +839,100 @@ IMEI: 0
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
-          const maxWidth = 1600;
-          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/png'));
+          try {
+            // Draw original to inspect luminance and auto-crop dark phone sidebars / top status bar
+            const probeCanvas = document.createElement('canvas');
+            probeCanvas.width = img.width;
+            probeCanvas.height = img.height;
+            const pCtx = probeCanvas.getContext('2d');
+            pCtx.drawImage(img, 0, 0);
+            const { data, width, height } = pCtx.getImageData(0, 0, probeCanvas.width, probeCanvas.height);
+
+            // Detect left/right bounds where column has significant bright (receipt paper) pixels
+            let left = 0, right = width - 1;
+            const colThreshold = height * 0.25;
+            for (let x = 0; x < width; x++) {
+              let bright = 0;
+              for (let y = 0; y < height; y += 2) {
+                const i = (y * width + x) * 4;
+                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                if (lum > 180) bright++;
+              }
+              if (bright > colThreshold * 0.5) { left = x; break; }
+            }
+            for (let x = width - 1; x >= left; x--) {
+              let bright = 0;
+              for (let y = 0; y < height; y += 2) {
+                const i = (y * width + x) * 4;
+                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                if (lum > 180) bright++;
+              }
+              if (bright > colThreshold * 0.5) { right = x; break; }
+            }
+
+            // Detect top/bottom bounds of the white receipt area
+            const cropW = Math.max(1, right - left + 1);
+            let top = 0, bottom = height - 1;
+            const rowThreshold = cropW * 0.45;
+            for (let y = 0; y < height; y++) {
+              let bright = 0;
+              for (let x = left; x <= right; x += 2) {
+                const i = (y * width + x) * 4;
+                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                if (lum > 180) bright++;
+              }
+              if (bright > rowThreshold * 0.5) { top = y; break; }
+            }
+            for (let y = height - 1; y >= top; y--) {
+              let bright = 0;
+              for (let x = left; x <= right; x += 2) {
+                const i = (y * width + x) * 4;
+                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                if (lum > 180) bright++;
+              }
+              if (bright > rowThreshold * 0.5) { bottom = y; break; }
+            }
+
+            const finalCropW = (right - left > width * 0.3) ? (right - left + 1) : width;
+            const finalCropH = (bottom - top > height * 0.3) ? (bottom - top + 1) : height;
+            const sx = (right - left > width * 0.3) ? left : 0;
+            const sy = (bottom - top > height * 0.3) ? top : 0;
+
+            // Upscale narrow screenshots so Arabic text is crisp for Tesseract (target ~900-1200px width)
+            let targetW = finalCropW;
+            if (targetW < 950) {
+              targetW = Math.min(1200, Math.round(finalCropW * 2.5));
+            } else if (targetW > 1400) {
+              targetW = 1400;
+            }
+            const scale = targetW / finalCropW;
+            const targetH = Math.max(1, Math.round(finalCropH * scale));
+
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = targetW;
+            outCanvas.height = targetH;
+            const oCtx = outCanvas.getContext('2d');
+            oCtx.fillStyle = '#ffffff';
+            oCtx.fillRect(0, 0, targetW, targetH);
+            oCtx.imageSmoothingEnabled = true;
+            oCtx.imageSmoothingQuality = 'high';
+            oCtx.drawImage(img, sx, sy, finalCropW, finalCropH, 0, 0, targetW, targetH);
+
+            // Convert to clean grayscale
+            const imgData = oCtx.getImageData(0, 0, targetW, targetH);
+            const px = imgData.data;
+            for (let i = 0; i < px.length; i += 4) {
+              const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+              px[i] = g;
+              px[i + 1] = g;
+              px[i + 2] = g;
+            }
+            oCtx.putImageData(imgData, 0, 0);
+
+            resolve(outCanvas.toDataURL('image/png'));
+          } catch {
+            resolve(dataUrl);
+          }
         };
         img.onerror = () => resolve(dataUrl);
         img.src = dataUrl;
@@ -878,6 +968,11 @@ IMEI: 0
           }
         }
       });
+
+      // PSM 6 (Uniform block of text) dramatically improves 2-column HTML receipt tables
+      try {
+        await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      } catch {}
 
       cachedWorker = worker;
       cachedLang = lang;
