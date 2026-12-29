@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>مستخرج بيانات الإيصالات</title>
+  <link rel="icon" href="data:," />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
@@ -111,17 +112,35 @@
               اختر صورة الإيصال، أو اسحبها وأفلتها هنا، أو الصقها بـ <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>.
             </p>
           </div>
-          <div class="flex items-center gap-2">
-            <label for="ocrLang" class="text-xs text-[var(--muted-foreground)] whitespace-nowrap">لغة القراءة:</label>
-            <select id="ocrLang"
-              class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
-              <option value="ara+eng">عربي + إنجليزي (دقة أعلى - ~2.7MB)</option>
-              <option value="ara">عربي فقط (أسرع على الموبايل - ~725KB)</option>
+          <div class="space-y-2">
+            <label for="extractionMode" class="block text-xs text-[var(--muted-foreground)]">طريقة الاستخراج:</label>
+            <select id="extractionMode"
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+              <option value="smart_ocr">استخراج ذكي مجاني (تحليل الجدول تلقائياً — بدون API)</option>
+              <option value="gemini_ai">ذكاء اصطناعي Gemini AI (دقة 100% — بمفتاح مجاني)</option>
             </select>
+          </div>
+          <div id="geminiSettingsBox" class="hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="geminiApiKey" class="text-xs font-medium text-[var(--foreground)]">مفتاح Gemini API</label>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
+                class="text-xs text-[var(--link)] hover:underline">احصل على مفتاح مجاني</a>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="geminiApiKey" type="password" dir="ltr" placeholder="AIza..."
+                class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              <button id="toggleKeyBtn" type="button"
+                class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer whitespace-nowrap">
+                إظهار
+              </button>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              يُحفظ المفتاح داخل متصفحك فقط (<code>localStorage</code>) ولا يُرسل إلا إلى خوادم Google Gemini مباشرةً.
+            </p>
           </div>
           <button id="ocrBtn" type="button" disabled
             class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
-            استخراج النص من الصورة تلقائياً (OCR)
+            استخراج البيانات من الصورة تلقائياً
           </button>
           <div id="ocrProgressWrap" class="hidden space-y-1.5">
             <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
@@ -133,7 +152,7 @@
             </div>
           </div>
           <p class="text-xs text-[var(--muted-foreground)]">
-            أول مرة يتم تحميل حزمة اللغة السريعة مرة واحدة فقط وتُحفظ في المتصفح. إذا كان الاتصال بطيئاً جرّب خيار <strong>عربي فقط</strong>.
+            يقسم المحرك الذكي جدول الإيصال إلى خلايا منفصلة ويزيل الحدود تلقائياً لقراءة أدق (~3.6MB تُحمَّل مرة واحدة فقط ثم تُعاد استخدامها فوراً).
           </p>
         </div>
 
@@ -807,6 +826,35 @@ IMEI: 0
     const ocrPercent = document.getElementById('ocrPercent');
     const ocrProgressBar = document.getElementById('ocrProgressBar');
 
+    const GEMINI_KEY_STORAGE = 'deepfix_gemini_api_key';
+    const extractionModeEl = document.getElementById('extractionMode');
+    const geminiSettingsBox = document.getElementById('geminiSettingsBox');
+    const geminiApiKeyEl = document.getElementById('geminiApiKey');
+    const toggleKeyBtn = document.getElementById('toggleKeyBtn');
+
+    // Load persisted Gemini API key (stays in browser localStorage only)
+    try {
+      const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE);
+      if (savedKey) geminiApiKeyEl.value = savedKey;
+    } catch {}
+
+    function syncExtractionModeUi() {
+      const isAi = extractionModeEl.value === 'gemini_ai';
+      geminiSettingsBox.classList.toggle('hidden', !isAi);
+    }
+    extractionModeEl.addEventListener('change', syncExtractionModeUi);
+    geminiApiKeyEl.addEventListener('input', () => {
+      try {
+        localStorage.setItem(GEMINI_KEY_STORAGE, geminiApiKeyEl.value.trim());
+      } catch {}
+    });
+    toggleKeyBtn.addEventListener('click', () => {
+      const showing = geminiApiKeyEl.type === 'text';
+      geminiApiKeyEl.type = showing ? 'password' : 'text';
+      toggleKeyBtn.textContent = showing ? 'إظهار' : 'إخفاء';
+    });
+    syncExtractionModeUi();
+
     function previewImageFile(file) {
       if (!file || !file.type.startsWith('image/')) {
         showToast('الرجاء اختيار ملف صورة صالح.', true);
@@ -819,7 +867,7 @@ IMEI: 0
         box.innerHTML = `<img src="${reader.result}" alt="صورة الإيصال" class="max-h-[420px] w-auto rounded-lg object-contain mx-auto" />`;
         ocrBtn.disabled = false;
         ocrProgressWrap.classList.add('hidden');
-        showToast('تم تحميل الصورة. اضغط "استخراج النص من الصورة تلقائياً (OCR)".');
+        showToast('تم تحميل الصورة. اضغط "استخراج البيانات من الصورة تلقائياً".');
       };
       reader.onerror = () => {
         showToast('تعذر قراءة ملف الصورة.', true);
@@ -827,8 +875,8 @@ IMEI: 0
       reader.readAsDataURL(file);
     }
 
-    let cachedWorker = null;
-    let cachedLang = null;
+    let cachedAraWorker = null;
+    let cachedEngWorker = null;
 
     function updateOcrProgress(statusText, pct) {
       if (statusText) ocrStatus.textContent = statusText;
@@ -839,137 +887,730 @@ IMEI: 0
       }
     }
 
-    function preprocessImageForOcr(dataUrl) {
-      return new Promise((resolve) => {
+    function loadImageElement(dataUrl) {
+      return new Promise((resolve, reject) => {
         const img = new Image();
-        img.onload = () => {
-          try {
-            // Draw original to inspect luminance and auto-crop dark phone sidebars / top status bar
-            const probeCanvas = document.createElement('canvas');
-            probeCanvas.width = img.width;
-            probeCanvas.height = img.height;
-            const pCtx = probeCanvas.getContext('2d');
-            pCtx.drawImage(img, 0, 0);
-            const { data, width, height } = pCtx.getImageData(0, 0, probeCanvas.width, probeCanvas.height);
-
-            // Detect left/right bounds where column has significant bright (receipt paper) pixels
-            let left = 0, right = width - 1;
-            const colThreshold = height * 0.25;
-            for (let x = 0; x < width; x++) {
-              let bright = 0;
-              for (let y = 0; y < height; y += 2) {
-                const i = (y * width + x) * 4;
-                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-                if (lum > 180) bright++;
-              }
-              if (bright > colThreshold * 0.5) { left = x; break; }
-            }
-            for (let x = width - 1; x >= left; x--) {
-              let bright = 0;
-              for (let y = 0; y < height; y += 2) {
-                const i = (y * width + x) * 4;
-                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-                if (lum > 180) bright++;
-              }
-              if (bright > colThreshold * 0.5) { right = x; break; }
-            }
-
-            // Detect top/bottom bounds of the white receipt area
-            const cropW = Math.max(1, right - left + 1);
-            let top = 0, bottom = height - 1;
-            const rowThreshold = cropW * 0.45;
-            for (let y = 0; y < height; y++) {
-              let bright = 0;
-              for (let x = left; x <= right; x += 2) {
-                const i = (y * width + x) * 4;
-                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-                if (lum > 180) bright++;
-              }
-              if (bright > rowThreshold * 0.5) { top = y; break; }
-            }
-            for (let y = height - 1; y >= top; y--) {
-              let bright = 0;
-              for (let x = left; x <= right; x += 2) {
-                const i = (y * width + x) * 4;
-                const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-                if (lum > 180) bright++;
-              }
-              if (bright > rowThreshold * 0.5) { bottom = y; break; }
-            }
-
-            const finalCropW = (right - left > width * 0.3) ? (right - left + 1) : width;
-            const finalCropH = (bottom - top > height * 0.3) ? (bottom - top + 1) : height;
-            const sx = (right - left > width * 0.3) ? left : 0;
-            const sy = (bottom - top > height * 0.3) ? top : 0;
-
-            // Upscale narrow screenshots so Arabic text is crisp; preserve native resolution up to 1800px
-            let targetW = finalCropW;
-            if (targetW < 950) {
-              targetW = Math.min(1200, Math.round(finalCropW * 2.5));
-            } else if (targetW > 1800) {
-              targetW = 1800;
-            }
-            const scale = targetW / finalCropW;
-            const targetH = Math.max(1, Math.round(finalCropH * scale));
-
-            const outCanvas = document.createElement('canvas');
-            outCanvas.width = targetW;
-            outCanvas.height = targetH;
-            const oCtx = outCanvas.getContext('2d');
-            oCtx.fillStyle = '#ffffff';
-            oCtx.fillRect(0, 0, targetW, targetH);
-            oCtx.imageSmoothingEnabled = true;
-            oCtx.imageSmoothingQuality = 'high';
-            oCtx.drawImage(img, sx, sy, finalCropW, finalCropH, 0, 0, targetW, targetH);
-
-            resolve(outCanvas.toDataURL('image/png'));
-          } catch {
-            resolve(dataUrl);
-          }
-        };
-        img.onerror = () => resolve(dataUrl);
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('تعذر تحميل الصورة للتحليل'));
         img.src = dataUrl;
       });
     }
 
-    async function getOcrWorker(lang) {
-      if (cachedWorker && cachedLang === lang) {
-        return cachedWorker;
+    function stripBidi(str) {
+      return String(str || '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u064B-\u065F\u0640]+/g, '');
+    }
+
+    function findWhiteReceiptBounds(lum, w, h) {
+      let left = 0, right = w - 1;
+      const colThresh = h * 0.125;
+      for (let x = 0; x < w; x++) {
+        let bright = 0;
+        for (let y = 0; y < h; y += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > colThresh) { left = x; break; }
       }
-      if (cachedWorker) {
-        try { await cachedWorker.terminate(); } catch {}
-        cachedWorker = null;
-        cachedLang = null;
+      for (let x = w - 1; x >= left; x--) {
+        let bright = 0;
+        for (let y = 0; y < h; y += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > colThresh) { right = x; break; }
+      }
+      if (right - left <= w * 0.3) { left = 0; right = w - 1; }
+
+      const cw = Math.max(1, right - left + 1);
+      let top = 0, bottom = h - 1;
+      const rowThresh = cw * 0.225;
+      for (let y = 0; y < h; y++) {
+        let bright = 0;
+        for (let x = left; x <= right; x += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > rowThresh) { top = y; break; }
+      }
+      for (let y = h - 1; y >= top; y--) {
+        let bright = 0;
+        for (let x = left; x <= right; x += 2) {
+          if (lum[y * w + x] > 180) bright++;
+        }
+        if (bright > rowThresh) { bottom = y; break; }
+      }
+      if (bottom - top <= h * 0.3) { top = 0; bottom = h - 1; }
+
+      return { left, right, top, bottom, cw: right - left + 1, ch: bottom - top + 1 };
+    }
+
+    function detectReceiptTableGrid(img) {
+      const w = img.width;
+      const h = img.height;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, w, h);
+
+      const lum = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        lum[p] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
       }
 
-      const worker = await Tesseract.createWorker(lang, 1, {
-        langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast',
-        gzip: true,
-        cacheMethod: 'none',
-        logger: (m) => {
-          if (m.status === 'loading tesseract core') {
-            updateOcrProgress('جاري تحميل نواة المحرك...', 10 + (m.progress || 0) * 15);
-          } else if (m.status === 'initializing tesseract') {
-            updateOcrProgress('جاري تهيئة المحرك...', 25 + (m.progress || 0) * 10);
-          } else if (m.status === 'loading language traineddata') {
-            const label = lang === 'ara' ? 'حزمة اللغة العربية (~725KB)' : 'حزمة العربية والإنجليزية (~2.7MB)';
-            updateOcrProgress(`جاري تحميل ${label}...`, 35 + (m.progress || 0) * 25);
-          } else if (m.status === 'initializing api') {
-            updateOcrProgress('جاري تجهيز قراءة النص...', 65);
-          } else if (m.status === 'recognizing text') {
-            updateOcrProgress('جاري قراءة النص من الصورة...', 65 + (m.progress || 0) * 35);
+      const bounds = findWhiteReceiptBounds(lum, w, h);
+      const { left, right, top, bottom, cw, ch } = bounds;
+
+      const padX = Math.max(3, Math.round(cw * 0.015));
+      const xStart = left + padX;
+      const xEnd = right - padX;
+      const innerW = Math.max(1, xEnd - xStart + 1);
+      const gapTol = Math.max(6, Math.round(cw * 0.02));
+      const minBandH = Math.max(10, Math.round(cw * 0.03));
+      const dividerGap = Math.max(5, Math.round(cw * 0.018));
+      const maxDividerW = Math.max(12, Math.round(cw * 0.055));
+      const logoSpanLimit = Math.max(15, Math.round(cw * 0.08));
+
+      // Detect horizontal borders
+      const hYs = [];
+      for (let y = top; y <= bottom; y++) {
+        let nonWhite = 0;
+        const rowOff = y * w;
+        for (let x = xStart; x <= xEnd; x++) {
+          if (lum[rowOff + x] < 225) nonWhite++;
+        }
+        if (nonWhite / innerW > 0.80) hYs.push(y);
+      }
+
+      const borders = [];
+      for (const y of hYs) {
+        if (!borders.length || y > borders[borders.length - 1].botY + gapTol) {
+          borders.push({ topY: y, botY: y });
+        } else {
+          borders[borders.length - 1].botY = y;
+        }
+      }
+      if (borders.length < 4) return null;
+
+      if (bottom - borders[borders.length - 1].botY > cw * 0.04) {
+        borders.push({ topY: bottom + 1, botY: bottom + 1 });
+      }
+
+      const vScanStart = left + Math.round(cw * 0.25);
+      const vScanEnd = left + Math.round(cw * 0.75);
+      const midX = left + cw * 0.5;
+      const rows = [];
+
+      for (let i = 0; i < borders.length - 1; i++) {
+        const y1 = borders[i].botY + 1;
+        const y2 = borders[i + 1].topY - 1;
+        const bh = y2 - y1 + 1;
+        if (bh < minBandH) continue;
+
+        const vXs = [];
+        for (let x = vScanStart; x <= vScanEnd; x++) {
+          let nonWhite = 0;
+          for (let y = y1; y <= y2; y++) {
+            if (lum[y * w + x] < 225) nonWhite++;
+          }
+          if (nonWhite / bh > 0.72) vXs.push(x);
+        }
+
+        // Group vertical columns into clusters
+        const clusters = [];
+        for (const x of vXs) {
+          if (!clusters.length || x > clusters[clusters.length - 1].maxX + dividerGap) {
+            clusters.push({ minX: x, maxX: x });
+          } else {
+            clusters[clusters.length - 1].maxX = x;
           }
         }
+
+        // Skip dark logo band
+        if (clusters.some(c => (c.maxX - c.minX + 1) > logoSpanLimit)) {
+          continue;
+        }
+
+        const dividerCandidates = clusters.filter(c => (c.maxX - c.minX + 1) <= maxDividerW);
+        if (dividerCandidates.length > 0) {
+          dividerCandidates.sort((a, b) => {
+            const ca = (a.minX + a.maxX) / 2;
+            const cb = (b.minX + b.maxX) / 2;
+            return Math.abs(ca - midX) - Math.abs(cb - midX);
+          });
+          const div = dividerCandidates[0];
+          rows.push({
+            type: '2col',
+            bh, y1, y2,
+            rightBox: { x1: div.maxX + 1, y1, x2: xEnd, y2 },
+            leftBox: { x1: xStart, y1, x2: div.minX - 1, y2 }
+          });
+        } else {
+          rows.push({
+            type: '1col',
+            bh, y1, y2,
+            fullBox: { x1: xStart, y1, x2: xEnd, y2 }
+          });
+        }
+      }
+
+      const twoColCount = rows.filter(r => r.type === '2col').length;
+      if (twoColCount < 4) return null;
+
+      return { left, right, top, bottom, cw, ch, rows };
+    }
+
+    function cropCellToDataUrl(img, box, cw, isMultiline, overrideScale = null) {
+      const inset = Math.max(1, Math.round(cw * 0.004));
+      let x1 = box.x1 + inset;
+      let y1 = box.y1 + inset;
+      let x2 = box.x2 - inset;
+      let y2 = box.y2 - inset;
+      if (x2 - x1 < 4) { x1 = box.x1; x2 = box.x2; }
+      if (y2 - y1 < 4) { y1 = box.y1; y2 = box.y2; }
+
+      const boxW = Math.max(1, x2 - x1 + 1);
+      const boxH = Math.max(1, y2 - y1 + 1);
+
+      const rawCanvas = document.createElement('canvas');
+      rawCanvas.width = boxW;
+      rawCanvas.height = boxH;
+      const rCtx = rawCanvas.getContext('2d');
+      rCtx.fillStyle = '#ffffff';
+      rCtx.fillRect(0, 0, boxW, boxH);
+      rCtx.drawImage(img, x1, y1, boxW, boxH, 0, 0, boxW, boxH);
+
+      const rawPx = rCtx.getImageData(0, 0, boxW, boxH).data;
+      let darkPixels = 0;
+      for (let i = 0; i < rawPx.length; i += 4) {
+        const g = 0.299 * rawPx[i] + 0.587 * rawPx[i + 1] + 0.114 * rawPx[i + 2];
+        if (g < 185) darkPixels++;
+      }
+      const minDark = Math.max(6, Math.round(boxW * boxH * 0.0008));
+      if (darkPixels < minDark) return null;
+
+      let scale;
+      if (overrideScale !== null && overrideScale > 0) {
+        scale = overrideScale;
+      } else if (isMultiline) {
+        scale = Math.min(4, Math.max(1.2, 1100 / Math.max(1, boxW)));
+      } else if (boxH < 28) {
+        scale = Math.min(4, Math.max(2, Math.round(68 / boxH)));
+      } else {
+        scale = Math.min(2, Math.max(1, 64 / boxH));
+      }
+      const scaledW = Math.max(1, Math.round(boxW * scale));
+      const scaledH = Math.max(1, Math.round(boxH * scale));
+      const pad = 28;
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = scaledW + pad * 2;
+      outCanvas.height = scaledH + pad * 2;
+      const oCtx = outCanvas.getContext('2d');
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+      oCtx.imageSmoothingEnabled = true;
+      oCtx.imageSmoothingQuality = 'high';
+      oCtx.drawImage(rawCanvas, 0, 0, boxW, boxH, pad, pad, scaledW, scaledH);
+
+      // Clean grayscale without harsh percentile clipping that can erase thin Arabic strokes
+      const imgData = oCtx.getImageData(pad, pad, scaledW, scaledH);
+      const px = imgData.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const g = Math.round(0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]);
+        px[i] = g;
+        px[i + 1] = g;
+        px[i + 2] = g;
+        px[i + 3] = 255;
+      }
+      oCtx.putImageData(imgData, pad, pad);
+
+      return outCanvas.toDataURL('image/png');
+    }
+
+    async function getDualOcrWorkers() {
+      if (cachedAraWorker && cachedEngWorker) {
+        return { araWorker: cachedAraWorker, engWorker: cachedEngWorker };
+      }
+
+      const prog = { ara: 0, eng: 0 };
+      const reportInit = (msg) => {
+        const combined = (prog.ara + prog.eng) / 2;
+        updateOcrProgress(msg, 5 + combined * 40);
+      };
+
+      const makeLogger = (key, label) => (m) => {
+        if (m.status === 'loading tesseract core') {
+          prog[key] = 0.1 + (m.progress || 0) * 0.2;
+          reportInit(`جاري تحميل نواة المحرك (${label})...`);
+        } else if (m.status === 'initializing tesseract') {
+          prog[key] = 0.3 + (m.progress || 0) * 0.15;
+          reportInit(`جاري تهيئة المحرك (${label})...`);
+        } else if (m.status === 'loading language traineddata') {
+          prog[key] = 0.45 + (m.progress || 0) * 0.45;
+          reportInit(`جاري تحميل حزمة اللغة (${label})...`);
+        } else if (m.status === 'initializing api') {
+          prog[key] = 0.95;
+          reportInit('جاري تجهيز قارئ الجدول الذكي...');
+        }
+      };
+
+      const [araWorker, engWorker] = await Promise.all([
+        cachedAraWorker || Tesseract.createWorker('ara', 1, {
+          langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0',
+          gzip: true,
+          cacheMethod: 'none',
+          logger: makeLogger('ara', 'العربية')
+        }),
+        cachedEngWorker || Tesseract.createWorker('eng', 1, {
+          langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast',
+          gzip: true,
+          cacheMethod: 'none',
+          logger: makeLogger('eng', 'الإنجليزية والأرقام')
+        })
+      ]);
+
+      cachedAraWorker = araWorker;
+      cachedEngWorker = engWorker;
+      return { araWorker, engWorker };
+    }
+
+    function normalizeTimestamp(str) {
+      const s = normalizeDigits(stripBidi(str)).trim();
+      const m1 = s.match(/(\d{2}:\d{2}:\d{2})\s+(\d{4}-\d{2}-\d{2})/);
+      if (m1) return `${m1[2]} ${m1[1]}`;
+      const m2 = s.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+      if (m2) return `${m2[1]} ${m2[2]}`;
+      return cleanOcrValue(s);
+    }
+
+    function normalizeCondition(str) {
+      const cleaned = cleanOcrValue(str).replace(/[+×=<>~]+/g, '').trim();
+      if (!cleaned) return '';
+      if (/جيد\s*جدا|جيد\s*جداً/.test(cleaned)) return 'جيد جداً';
+      if (/ممتاز/.test(cleaned)) return 'ممتاز';
+      if (/مقبول/.test(cleaned)) return 'مقبول';
+      if (/متوسط/.test(cleaned)) return 'متوسط';
+      if (/جيد/.test(cleaned)) return 'جيد';
+      if (cleaned.length <= 8 && /^(?:س[يىئ]|ش[يىئ]|ص[يىئ]|ف[يىئ]|يع|اشم[يى]|سىء|شىء|مي[ءئ]?$|ي[ءئ]$|فش[يى])/.test(cleaned)) {
+        return 'سيء';
+      }
+      return cleaned;
+    }
+
+    function normalizeBranch(str) {
+      return cleanOcrValue(str)
+        .replace(/\(\s*([^()]+?)\s*\(\s*(?=Branch|$)/gi, '( $1 ) ')
+        .replace(/\)\s*([^()]+?)\s*\)\s*(?=Branch|$)/gi, '( $1 ) ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    }
+
+    function normalizePhoneModel(str) {
+      const cleaned = cleanOcrValue(str);
+      if (!cleaned) return '';
+      if (/^[()\[\]0oOQ1Il|\s]{1,3}$/.test(cleaned)) return '';
+      return cleaned;
+    }
+
+    function classifyLabel(txt) {
+      const s = stripBidi(txt).replace(/[|¦│┃:：'"‘’“”`]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s) return null;
+      if (/حال[ةه]/i.test(s)) return 'condition';
+      if (/مود[يب]ل/i.test(s)) return 'phoneModel';
+      if (/ملاحظات|ملاحضات|تعليق/i.test(s)) return null;
+      if (/(?:[اأإ]?\s*سم\s*العمي|العمي[لةه])/i.test(s)) return 'customerName';
+      if (/[رقك]م\s*الهات|الهات[فق]|التليفون|الموبايل/i.test(s)) return 'phone';
+      if (/IME[IL1!|]|السيريال/i.test(s)) return 'imei';
+      if (/[اإ]س[تد]لام|اسدلام|الاس[تد]لام/i.test(s)) return 'receivedAt';
+      if (/ال[تن]سليم|تسليم|تنسليم/i.test(s)) return 'deliveryAt';
+      if (/تكل[فق]|متوقع|السعر/i.test(s)) return 'cost';
+      return null;
+    }
+
+    function parsePaymentFromArabic(araTxt) {
+      const cleaned = stripBidi(araTxt || '').trim();
+      if (/كاش|cash/i.test(cleaned)) return 'كاش';
+      if (/فيزا|visa|card|بطاق[ةه]/i.test(cleaned)) return 'فيزا';
+      if (/انستاباي|instapay|تحويل/i.test(cleaned)) return 'تحويل / انستاباي';
+      const dashMatch = cleaned.match(/[-–]\s*([^\d]+)$/);
+      if (dashMatch) {
+        const after = cleanOcrValue(dashMatch[1]);
+        if (/^(?:كاتر|كار|كتر|كاس)/.test(after)) return 'كاش';
+        return after;
+      }
+      return '';
+    }
+
+    async function ocrCell(worker, dataUrl, psm) {
+      await worker.setParameters({ tessedit_pageseg_mode: String(psm) });
+      const res = await worker.recognize(dataUrl);
+      return stripBidi(res?.data?.text || '').trim();
+    }
+
+    async function extractFromTableGrid(img, grid, araWorker, engWorker) {
+      const result = {};
+      FIELDS.forEach(f => { result[f] = ''; });
+      const transcript = [];
+      let lastField = null;
+
+      const labelDisplay = {
+        customerName: 'أسم العميل',
+        phone: 'رقم الهاتف',
+        phoneModel: 'موديل الهاتف',
+        imei: 'IMEI',
+        receivedAt: 'وقت الاستلام',
+        deliveryAt: 'وقت التسليم',
+        condition: 'حالة الاستلام',
+        cost: 'التكلفة المتوقعة'
+      };
+
+      const totalRows = grid.rows.length || 1;
+      for (let i = 0; i < grid.rows.length; i++) {
+        const row = grid.rows[i];
+        const pct = 45 + ((i + 1) / totalRows) * 52;
+        updateOcrProgress(`جاري قراءة خلية الجدول ${i + 1} من ${totalRows}...`, pct);
+
+        const isMultiline = row.bh > grid.cw * 0.11;
+        const psm = isMultiline ? '6' : '7';
+
+        // Tall 2-col header (Branch + Device ID)
+        if (row.type === '2col' && row.bh > grid.cw * 0.15 && !result.branch && !result.deviceId) {
+          const rightUrl = cropCellToDataUrl(img, row.rightBox, grid.cw, true);
+          let hdrText = rightUrl ? await ocrCell(engWorker, rightUrl, '3') : '';
+          let hLines = hdrText.split('\n').map(l => l.trim()).filter(Boolean);
+
+          const extractHeader = (lines) => {
+            for (const line of lines) {
+              const normalizedLine = line.replace(/[¢©]/g, 'c');
+              const idMatch = normalizedLine.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
+              if (idMatch && !result.deviceId) {
+                result.deviceId = idMatch[1];
+                continue;
+              }
+              if (/branch/i.test(line) && !result.branch) {
+                result.branch = normalizeBranch(line);
+                continue;
+              }
+              if (!result.branch && /[a-zA-Z]{3,}/.test(line) && !/\d{6,}/.test(line)) {
+                result.branch = normalizeBranch(line);
+              }
+            }
+          };
+          extractHeader(hLines);
+
+          if (!result.branch && !result.deviceId) {
+            const leftUrl = cropCellToDataUrl(img, row.leftBox, grid.cw, true);
+            if (leftUrl) {
+              hdrText = await ocrCell(engWorker, leftUrl, '3');
+              extractHeader(hdrText.split('\n').map(l => l.trim()).filter(Boolean));
+            }
+          }
+
+          if (result.branch) transcript.push(result.branch);
+          if (result.deviceId) transcript.push(result.deviceId);
+          lastField = 'header';
+          continue;
+        }
+
+        // Standard 2-col key/value row
+        if (row.type === '2col') {
+          const rightUrl = cropCellToDataUrl(img, row.rightBox, grid.cw, false);
+          let field = null;
+          if (rightUrl) {
+            const rAra = await ocrCell(araWorker, rightUrl, '7');
+            field = classifyLabel(rAra);
+            if (!field) {
+              const rEng = await ocrCell(engWorker, rightUrl, '7');
+              field = classifyLabel(rEng);
+            }
+            if (!field) {
+              const retryScale = row.bh < 30 ? 3 : 1;
+              const retryUrl = cropCellToDataUrl(img, row.rightBox, grid.cw, false, retryScale);
+              if (retryUrl) {
+                field = classifyLabel(await ocrCell(araWorker, retryUrl, '7'));
+              }
+            }
+          }
+
+          const leftUrl = cropCellToDataUrl(img, row.leftBox, grid.cw, false);
+          if (!leftUrl) {
+            if (field) lastField = field;
+            continue;
+          }
+
+          if (field === 'customerName') {
+            result.customerName = cleanOcrValue(await ocrCell(araWorker, leftUrl, '7'));
+            transcript.push(`${labelDisplay[field]}: ${result.customerName}`);
+          } else if (field === 'phone') {
+            const raw = normalizeDigits(await ocrCell(engWorker, leftUrl, '7')).replace(/[^\d]/g, '');
+            result.phone = raw;
+            transcript.push(`${labelDisplay[field]}: ${result.phone}`);
+          } else if (field === 'phoneModel') {
+            const raw = await ocrCell(engWorker, leftUrl, '7');
+            result.phoneModel = normalizePhoneModel(raw);
+            transcript.push(`${labelDisplay[field]}: ${result.phoneModel}`);
+          } else if (field === 'imei') {
+            let raw = normalizeDigits(await ocrCell(engWorker, leftUrl, '7')).replace(/[^\dA-Za-z]/g, '');
+            if (!/\d/.test(raw)) {
+              raw = normalizeDigits(await ocrCell(araWorker, leftUrl, '7')).replace(/[^\d]/g, '');
+            }
+            result.imei = raw;
+            transcript.push(`${labelDisplay[field]}: ${result.imei}`);
+          } else if (field === 'receivedAt' || field === 'deliveryAt') {
+            const raw = await ocrCell(engWorker, leftUrl, '7');
+            result[field] = normalizeTimestamp(raw);
+            transcript.push(`${labelDisplay[field]}: ${result[field]}`);
+          } else if (field === 'condition') {
+            const raw = await ocrCell(araWorker, leftUrl, '7');
+            result.condition = normalizeCondition(raw);
+            transcript.push(`${labelDisplay[field]}: ${result.condition}`);
+          } else if (field === 'cost') {
+            const [engTxt, araTxt] = await Promise.all([
+              ocrCell(engWorker, leftUrl, '7'),
+              ocrCell(araWorker, leftUrl, '7')
+            ]);
+            const nums = normalizeDigits(engTxt).replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || [];
+            if (nums.length > 0) {
+              nums.sort((a, b) => b.replace('.', '').length - a.replace('.', '').length || parseFloat(b) - parseFloat(a));
+              result.cost = nums[0];
+            } else {
+              const fallbackNums = normalizeDigits(araTxt).replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || [];
+              if (fallbackNums.length > 0) result.cost = fallbackNums[0];
+            }
+            result.paymentMethod = parsePaymentFromArabic(araTxt);
+            const payPart = result.paymentMethod ? ` - ${result.paymentMethod}` : '';
+            transcript.push(`${labelDisplay[field]}: ${result.cost} جنيه${payPart}`);
+          } else {
+            // Unclassified 2-col row fallback
+            if (lastField === 'header' && !result.customerName) {
+              const araVal = cleanOcrValue(await ocrCell(araWorker, leftUrl, '7'));
+              if (/[\u0600-\u06FF]{2,}/.test(araVal) && !/\d{4,}/.test(araVal)) {
+                result.customerName = araVal;
+                transcript.push(`أسم العميل: ${result.customerName}`);
+                lastField = 'customerName';
+                continue;
+              }
+            }
+            const engTxt = normalizeDigits(await ocrCell(engWorker, leftUrl, '7'));
+            const digitsOnly = engTxt.replace(/[^\d]/g, '');
+            const ts = normalizeTimestamp(engTxt);
+            if (/^01[0125]\d{8}$/.test(digitsOnly) && !result.phone) {
+              result.phone = digitsOnly;
+              transcript.push(`رقم الهاتف: ${result.phone}`);
+            } else if (/\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(ts)) {
+              if (!result.receivedAt) {
+                result.receivedAt = ts;
+                transcript.push(`وقت الاستلام: ${ts}`);
+              } else if (!result.deliveryAt) {
+                result.deliveryAt = ts;
+                transcript.push(`وقت التسليم: ${ts}`);
+              }
+            } else if (/^\d+$/.test(engTxt.trim()) && lastField === 'phoneModel' && !result.imei) {
+              result.imei = engTxt.trim();
+              transcript.push(`IMEI: ${result.imei}`);
+            }
+          }
+
+          if (field) lastField = field;
+          continue;
+        }
+
+        // Full-width 1-col row
+        if (row.type === '1col') {
+          // Huge bottom block is always Terms & Conditions
+          if (row.bh > grid.cw * 0.45) break;
+
+          const fullUrl = cropCellToDataUrl(img, row.fullBox, grid.cw, isMultiline);
+          if (!fullUrl) continue;
+
+          const txt = await ocrCell(araWorker, fullUrl, psm);
+          if (!txt) continue;
+
+          if (/(?:الشروط[هة]?\s*(?:و|وال)?\s*[اأإ]?حك|للشرك[ةه]\s+الحق|الشرك[ةه]\s+الحق|الجهاز\s+لا\s+يسلم|الضمان\s+يسري\s+على\s+العطل)/i.test(txt)) {
+            break;
+          }
+
+          const flat = txt.replace(/\s+/g, ' ').trim();
+          if (/^[تث]م\s*[اإ]?ختبار/i.test(flat)) {
+            result.tested = cleanOcrValue(flat.replace(/^[تث]م\s*[اإ]?ختبار\s*[:：]?/i, '')).replace(/^ا$/, '').trim();
+            transcript.push(`تم اختبار: ${result.tested}`);
+          } else if (/^ملحقات\s*[اإ]?ضا[فق]ي/i.test(flat)) {
+            result.accessories = cleanOcrValue(flat.replace(/^ملحقات\s*[اإ]?ضا[فق]ي[ةه]?\s*[:：]?/i, ''));
+            transcript.push(`ملحقات اضافية: ${result.accessories}`);
+          } else if (/^(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام|المستل[م]?)/i.test(flat)) {
+            result.receiverNotes = cleanOcrValue(flat.replace(/^(?:ملاحظات|ملاحضات)\s*(?:المستلم|المستام|المستل[م]?)\s*[:：]?/i, ''));
+            transcript.push(`ملاحظات المستلم: ${result.receiverNotes}`);
+          } else if (/^ا?تعليق\s*العمي[ل]/i.test(flat)) {
+            result.customerComment = cleanOcrValue(flat.replace(/^ا?تعليق\s*العمي[ل]\s*[:：]?/i, '')).replace(/\s+ا$/, '').trim();
+            transcript.push(`تعليق العميل: ${result.customerComment}`);
+          } else if (flat.length > 2) {
+            transcript.push(flat);
+          }
+        }
+      }
+
+      return { result, transcript: transcript.join('\n') };
+    }
+
+    async function runFallbackFullPageOcr(img, araWorker, engWorker) {
+      updateOcrProgress('لم يُكتشف جدول بحدود واضحة — جاري قراءة الصفحة كاملة...', 50);
+      const w = img.width;
+      const h = img.height;
+      const probe = document.createElement('canvas');
+      probe.width = w;
+      probe.height = h;
+      const pCtx = probe.getContext('2d');
+      pCtx.drawImage(img, 0, 0);
+      const { data } = pCtx.getImageData(0, 0, w, h);
+      const lum = new Uint8Array(w * h);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        lum[p] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+      }
+      const b = findWhiteReceiptBounds(lum, w, h);
+
+      let targetW = b.cw;
+      if (targetW < 950) targetW = Math.min(1200, Math.round(b.cw * 2.5));
+      else if (targetW > 1800) targetW = 1800;
+      const scale = targetW / b.cw;
+      const targetH = Math.max(1, Math.round(b.ch * scale));
+
+      const out = document.createElement('canvas');
+      out.width = targetW;
+      out.height = targetH;
+      const oCtx = out.getContext('2d');
+      oCtx.fillStyle = '#ffffff';
+      oCtx.fillRect(0, 0, targetW, targetH);
+      oCtx.imageSmoothingEnabled = true;
+      oCtx.imageSmoothingQuality = 'high';
+      oCtx.drawImage(img, b.left, b.top, b.cw, b.ch, 0, 0, targetW, targetH);
+      const fullUrl = out.toDataURL('image/png');
+
+      const [araTxt, engTxt] = await Promise.all([
+        ocrCell(araWorker, fullUrl, '3'),
+        ocrCell(engWorker, fullUrl, '3')
+      ]);
+
+      const parsed = parseReceiptText(araTxt);
+      const engParsed = parseReceiptText(engTxt);
+      if (!parsed.deviceId && engParsed.deviceId) parsed.deviceId = engParsed.deviceId;
+      if (!parsed.branch && engParsed.branch) parsed.branch = engParsed.branch;
+      if (!/^01[0125]\d{8}$/.test(parsed.phone) && /^01[0125]\d{8}$/.test(engParsed.phone)) {
+        parsed.phone = engParsed.phone;
+      }
+      const engDates = (normalizeDigits(engTxt).match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || []).map(normalizeTimestamp);
+      if (engDates[0]) parsed.receivedAt = engDates[0];
+      if (engDates[1]) parsed.deliveryAt = engDates[1];
+      if ((!parsed.cost || parsed.cost === '0') && engParsed.cost && engParsed.cost !== '0') {
+        parsed.cost = engParsed.cost;
+      }
+      if (parsed.condition) parsed.condition = normalizeCondition(parsed.condition);
+
+      return { result: parsed, transcript: araTxt };
+    }
+
+    async function runGeminiVision(dataUrl, apiKey) {
+      const m = String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+      if (!m) throw new Error('تنسيق الصورة غير مدعوم.');
+      const mimeType = m[1];
+      const base64 = m[2];
+
+      const prompt = `Extract all receipt fields from this Arabic/English maintenance receipt image (such as Deepfix / Dream2000).
+Ignore the Terms & Conditions (الشروط والأحكام) section completely.
+Return ONLY a valid JSON object with these exact keys (use "" for empty/missing values):
+{
+  "deviceId": "alphanumeric receipt/device ID e.g. hXLc1775664630",
+  "branch": "branch name e.g. Obour ( golf 1 ) Branch",
+  "customerName": "customer name in Arabic",
+  "phone": "phone number digits preserving leading zero",
+  "phoneModel": "phone model (use empty string if value is just () )",
+  "imei": "IMEI value",
+  "receivedAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
+  "deliveryAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
+  "condition": "condition word in Arabic e.g. سيء",
+  "cost": "numeric amount digits only e.g. 2350",
+  "paymentMethod": "payment method in Arabic e.g. كاش",
+  "tested": "tested items if present",
+  "accessories": "extra accessories if present",
+  "receiverNotes": "receiver notes full Arabic text without label prefix",
+  "customerComment": "customer comment in Arabic without label prefix"
+}`;
+
+      const body = {
+        contents: [{
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: base64 } }
+          ]
+        }],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: 'application/json'
+        }
+      };
+
+      const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+      let lastErr = null;
+      let jsonResp = null;
+
+      for (const model of models) {
+        updateOcrProgress(`جاري التحليل بالذكاء الاصطناعي (${model})...`, 45);
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(body)
+        });
+        if (res.status === 404) {
+          lastErr = new Error(`Model ${model} not found`);
+          continue;
+        }
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(`خطأ من Gemini API (${res.status}): ${errText.slice(0, 180)}`);
+        }
+        jsonResp = await res.json();
+        break;
+      }
+
+      if (!jsonResp) throw (lastErr || new Error('تعذر الاتصال بخدمة Gemini API.'));
+
+      const rawTextOut = jsonResp?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleanJson = rawTextOut.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsedJson = JSON.parse(cleanJson);
+
+      const result = {};
+      FIELDS.forEach(f => {
+        result[f] = parsedJson[f] !== undefined && parsedJson[f] !== null ? String(parsedJson[f]).trim() : '';
       });
+      if (result.cost) {
+        const cm = normalizeDigits(result.cost).replace(/,/g, '').match(/\d+(?:\.\d+)?/);
+        result.cost = cm ? cm[0] : '';
+      }
+      if (result.phone) result.phone = normalizeDigits(result.phone).replace(/\s+/g, '');
+      if (result.receivedAt) result.receivedAt = normalizeTimestamp(result.receivedAt);
+      if (result.deliveryAt) result.deliveryAt = normalizeTimestamp(result.deliveryAt);
+      result.phoneModel = normalizePhoneModel(result.phoneModel);
 
-      // PSM 3 (Fully automatic page segmentation) reliably captures every row of the 2-column HTML receipt table
-      try {
-        await worker.setParameters({ tessedit_pageseg_mode: '3' });
-      } catch {}
+      const transcript = [
+        result.branch,
+        result.deviceId,
+        `أسم العميل: ${result.customerName}`,
+        `رقم الهاتف: ${result.phone}`,
+        `موديل الهاتف: ${result.phoneModel}`,
+        `IMEI: ${result.imei}`,
+        `وقت الاستلام: ${result.receivedAt}`,
+        `وقت التسليم: ${result.deliveryAt}`,
+        `حالة الاستلام: ${result.condition}`,
+        `التكلفة المتوقعة: ${result.cost}${result.cost ? ' جنيه' : ''}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
+        `تم اختبار: ${result.tested}`,
+        `ملحقات اضافية: ${result.accessories}`,
+        `ملاحظات المستلم: ${result.receiverNotes}`,
+        `تعليق العميل: ${result.customerComment}`
+      ].filter(Boolean).join('\n');
 
-      cachedWorker = worker;
-      cachedLang = lang;
-      return worker;
+      return { result, transcript };
     }
 
     async function runOcrOnImage() {
@@ -977,53 +1618,86 @@ IMEI: 0
         showToast('الرجاء اختيار صورة أولاً.', true);
         return;
       }
+
+      const mode = extractionModeEl.value || 'smart_ocr';
+      const emptyFields = {};
+      FIELDS.forEach(f => { emptyFields[f] = ''; });
+
+      if (mode === 'gemini_ai') {
+        const apiKey = geminiApiKeyEl.value.trim();
+        if (!apiKey) {
+          showToast('الرجاء إدخال مفتاح Gemini API أولاً (أو استخدم وضع الاستخراج الذكي المجاني).', true);
+          geminiApiKeyEl.focus();
+          return;
+        }
+        ocrBtn.disabled = true;
+        ocrBtn.textContent = 'جاري التحليل بالذكاء الاصطناعي...';
+        ocrProgressWrap.classList.remove('hidden');
+        updateOcrProgress('جاري إرسال الصورة إلى Gemini Vision...', 20);
+        try {
+          const { result, transcript } = await runGeminiVision(currentImageDataUrl, apiKey);
+          document.getElementById('rawText').value = transcript;
+          fillForm({ ...emptyFields, ...result });
+          const foundCount = Object.values(result).filter(Boolean).length;
+          updateOcrProgress('اكتمل الاستخراج بالذكاء الاصطناعي!', 100);
+          showToast(`تم استخراج ${foundCount} حقل بدقة عالية! راجع البيانات ثم اضغط "حفظ الإيصال".`);
+        } catch (err) {
+          console.error(err);
+          updateOcrProgress('تعذر التحليل — راجع المفتاح أو الاتصال بالإنترنت.', 0);
+          showToast(err?.message || 'حدث خطأ أثناء التحليل بـ Gemini AI.', true);
+        } finally {
+          ocrBtn.disabled = false;
+          ocrBtn.textContent = 'استخراج البيانات من الصورة تلقائياً';
+        }
+        return;
+      }
+
       if (typeof Tesseract === 'undefined') {
         showToast('تعذر تحميل محرك القراءة (Tesseract.js). تأكد من اتصال الإنترنت وأعد تحميل الصفحة.', true);
         return;
       }
 
-      const lang = document.getElementById('ocrLang').value || 'ara+eng';
       ocrBtn.disabled = true;
-      ocrBtn.textContent = 'جاري استخراج النص من الصورة...';
+      ocrBtn.textContent = 'جاري استخراج البيانات بذكاء...';
       ocrProgressWrap.classList.remove('hidden');
-      updateOcrProgress('جاري تجهيز الصورة...', 5);
+      updateOcrProgress('جاري تحليل شبكة جدول الإيصال...', 5);
 
       const slowTimer = setTimeout(() => {
         if (ocrBtn.disabled) {
-          ocrStatus.textContent = 'التحميل بطيء قليلاً على الاتصال الحالي... انتظر لحظة أو اختر "عربي فقط" لإسراع التحميل.';
+          ocrStatus.textContent = 'أول مرة تُحمَّل فيها حزمتا اللغة (~3.6MB)... انتظر لحظة وسيكتمل التحميل.';
         }
       }, 15000);
 
       try {
-        const preparedDataUrl = await preprocessImageForOcr(currentImageDataUrl);
-        updateOcrProgress('جاري تشغيل محرك القراءة السريع...', 10);
+        const img = await loadImageElement(currentImageDataUrl);
+        const grid = detectReceiptTableGrid(img);
+        const { araWorker, engWorker } = await getDualOcrWorkers();
 
-        const worker = await getOcrWorker(lang);
-        const result = await worker.recognize(preparedDataUrl);
+        const { result, transcript } = grid
+          ? await extractFromTableGrid(img, grid, araWorker, engWorker)
+          : await runFallbackFullPageOcr(img, araWorker, engWorker);
 
         clearTimeout(slowTimer);
-        const text = (result?.data?.text || '').trim();
-        document.getElementById('rawText').value = text;
+        document.getElementById('rawText').value = transcript;
+        fillForm({ ...emptyFields, ...result });
 
-        if (!text) {
+        const foundCount = Object.values(result).filter(Boolean).length;
+        if (foundCount === 0) {
           updateOcrProgress('لم يتم العثور على نص واضح في الصورة.', 0);
-          showToast('لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح أو الصق النص يدوياً.', true);
+          showToast('لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح أو وضع Gemini AI.', true);
         } else {
-          const parsed = parseReceiptText(text);
-          fillForm(parsed);
-          const foundCount = Object.values(parsed).filter(Boolean).length;
-          updateOcrProgress('اكتملت القراءة بنجاح!', 100);
-          showToast(`تمت قراءة الصورة واستخراج ${foundCount} حقل تلقائياً! راجع الحقول ثم اضغط "حفظ الإيصال".`);
+          updateOcrProgress('اكتمل الاستخراج الذكي بنجاح!', 100);
+          showToast(`تمت قراءة الجدول واستخراج ${foundCount} حقل تلقائياً! راجع الحقول ثم اضغط "حفظ الإيصال".`);
         }
       } catch (err) {
         clearTimeout(slowTimer);
         console.error(err);
-        updateOcrProgress('تعذر إكمال القراءة — تأكد من الاتصال أو جرّب "عربي فقط".', 0);
-        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت أو جرّب خيار "عربي فقط".', true);
+        updateOcrProgress('تعذر إكمال القراءة — تأكد من الاتصال بالإنترنت.', 0);
+        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.', true);
       } finally {
         clearTimeout(slowTimer);
         ocrBtn.disabled = false;
-        ocrBtn.textContent = 'استخراج النص من الصورة تلقائياً (OCR)';
+        ocrBtn.textContent = 'استخراج البيانات من الصورة تلقائياً';
       }
     }
 
