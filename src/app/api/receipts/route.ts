@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { connectToDatabase } from '@/lib/db';
+import { connectToDatabase, getMongoDbName, getMongoUri } from '@/lib/db';
 import ReceiptRecord, { RECEIPT_DEVICE_STATUSES } from '@/models/receipt-record.model';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,7 @@ function pickReceiptFields(body: Record<string, unknown>) {
 }
 
 export async function GET(req: Request) {
-  if (!process.env.MONGODB_URI) {
+  if (!getMongoUri()) {
     return NextResponse.json(
       { error: 'MONGODB_URI غير مضبوط في إعدادات Vercel' },
       { status: 503 }
@@ -39,7 +39,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    await connectToDatabase();
+    const conn = await connectToDatabase();
     const url = new URL(req.url);
     const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 300));
     const status = url.searchParams.get('status')?.trim();
@@ -58,7 +58,12 @@ export async function GET(req: Request) {
       _id: String(d._id),
     }));
 
-    return NextResponse.json({ count: records.length, records });
+    return NextResponse.json({
+      database: conn.connection.db?.databaseName || getMongoDbName(),
+      collection: 'receipt_records',
+      count: records.length,
+      records,
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to fetch receipt records';
     return NextResponse.json({ error: message }, { status: 500 });
@@ -66,7 +71,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  if (!process.env.MONGODB_URI) {
+  if (!getMongoUri()) {
     return NextResponse.json(
       { error: 'MONGODB_URI غير مضبوط في إعدادات Vercel' },
       { status: 503 }
@@ -75,6 +80,8 @@ export async function POST(req: Request) {
 
   try {
     await connectToDatabase();
+    const url = new URL(req.url);
+    const upsert = url.searchParams.get('upsert') === '1';
     const body = (await req.json()) as Record<string, unknown>;
     const payload = pickReceiptFields(body);
 
@@ -82,6 +89,19 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: 'رقم الإيصال واسم العميل ورقم الهاتف مطلوبة' },
         { status: 400 }
+      );
+    }
+
+    if (upsert) {
+      const doc = await ReceiptRecord.findOneAndUpdate(
+        { deviceId: payload.deviceId },
+        { $set: payload },
+        { new: true, upsert: true, setDefaultsOnInsert: true }
+      ).lean();
+
+      return NextResponse.json(
+        { record: { ...doc, id: String(doc!._id), _id: String(doc!._id) } },
+        { status: 200 }
       );
     }
 

@@ -481,14 +481,11 @@ IMEI: 0
     function loadRecords() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify([SAMPLE_RECEIPT]));
-          return [SAMPLE_RECEIPT];
-        }
+        if (!raw) return [];
         const parsed = JSON.parse(raw);
         return Array.isArray(parsed) ? parsed : [];
       } catch {
-        return [SAMPLE_RECEIPT];
+        return [];
       }
     }
 
@@ -1907,18 +1904,19 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
           }));
           persistRecords();
           render();
+          const dbLabel = data.database ? `${data.database} / ${data.collection || 'receipt_records'}` : 'receipt_records';
           setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
-          if (dbHint) dbHint.textContent = 'متصل مباشرةً بمجموعة receipt_records داخل قاعدة بيانات MongoDB.';
+          if (dbHint) dbHint.textContent = `متصل مباشرةً بـ MongoDB (${dbLabel}) — أي حفظ أو تعديل أو حذف يُطبَّق فوراً على السحابة.`;
           if (!silent) showToast(`تمت المزامنة وجلب ${records.length} إيصال من MongoDB.`);
         }
       } catch (err) {
         dbAvailable = false;
         if (err.status === 503) {
-          setDbBadge('محلي فقط — أضف MONGODB_URI على Vercel', 'error');
+          setDbBadge('غير مهيّأ — أضف MONGODB_URI في Vercel', 'error');
         } else if (err.status === 404) {
           setDbBadge('محلي فقط (localStorage)', 'idle');
         } else {
-          setDbBadge('محلي فقط (تعذر الاتصال بـ MongoDB)', 'error');
+          setDbBadge('تعذر الاتصال بـ MongoDB', 'error');
         }
         if (!silent) showToast(`تعذر الاتصال بـ MongoDB: ${err.message}`, true);
       }
@@ -1934,12 +1932,12 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       try {
         let ok = 0;
         for (const r of records) {
-          await dbRequest('', { method: 'POST', body: JSON.stringify(r) });
+          await dbRequest('?upsert=1', { method: 'POST', body: JSON.stringify(r) });
           ok++;
         }
         dbAvailable = true;
         setDbBadge(`متصل بـ MongoDB (${ok})`, 'connected');
-        showToast(`تم رفع ${ok} إيصال إلى مجموعة receipt_records في MongoDB.`);
+        showToast(`تمت مزامنة ورفع ${ok} إيصال إلى receipt_records بدون تكرار.`);
         await syncFromDatabase(true);
       } catch (err) {
         console.error(err);
