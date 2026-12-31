@@ -307,8 +307,8 @@
               </div>
 
               <div>
-                <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت الاستلام</label>
-                <input id="receivedAt" type="text" dir="ltr" placeholder="2026-12-31 18:40:26"
+                <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ الاستلام</label>
+                <input id="receivedAt" type="text" dir="ltr" placeholder="2026-12-31"
                   class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
               </div>
               <div>
@@ -429,6 +429,7 @@
           <thead class="bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
             <tr>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">رقم الإيصال</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">تاريخ الاستلام</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">اسم العميل</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">الهاتف</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">اللون</th>
@@ -462,7 +463,7 @@
       phone: '01013872911',
       phoneModel: '()',
       imei: '0',
-      receivedAt: '2026-04-08 18:10:30',
+      receivedAt: '2026-04-08',
       condition: 'سيء',
       cost: '2350',
       paymentMethod: 'كاش',
@@ -682,10 +683,11 @@ IMEI: 0
       result.imei = findRowValue(/(?:[:：]?\s*IME[IL1]\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
 
       // Received timestamp (supports OCR typo "الاسدلام")
-      result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]س[تد]لام|تاريخ\s*ال[اإ]س[تد]لام)\s*[:：]?/i);
+      const rawReceived = findRowValue(/(?:وقت\s*ال[اإ]س[تد]لام|تاريخ\s*ال[اإ]س[تد]لام)\s*[:：]?/i);
+      result.receivedAt = extractDateOnly(rawReceived);
 
-      // Fallback timestamp extraction (supports both "YYYY-MM-DD HH:MM:SS" and "HH:MM:SS YYYY-MM-DD")
-      const dtMatches = normalized.match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || [];
+      // Fallback date extraction (date only YYYY-MM-DD, ignores time)
+      const dtMatches = normalized.match(/(?:\d{4}-\d{2}-\d{2})/g) || [];
       if (!result.receivedAt && dtMatches[0]) result.receivedAt = dtMatches[0].trim();
 
       // Condition
@@ -746,18 +748,45 @@ IMEI: 0
 
     let activeStatusFilter = '';
 
+    function extractDateOnly(str) {
+      const raw = String(str || '').replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
+      const iso = raw.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+      if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+      const dmy = raw.match(/(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
+      if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+      return raw.replace(/\d{1,2}:\d{2}(?::\d{2})?/g, '').trim();
+    }
+
+    function getSortableReceivedDate(val) {
+      const d = extractDateOnly(val);
+      return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+    }
+
+    function sortRecordsByReceivedDate(list) {
+      return [...list].sort((a, b) => {
+        const da = getSortableReceivedDate(a.receivedAt);
+        const db = getSortableReceivedDate(b.receivedAt);
+        if (da && db && da !== db) return db.localeCompare(da);
+        if (da && !db) return -1;
+        if (!da && db) return 1;
+        return String(b.savedAt || b.createdAt || '').localeCompare(String(a.savedAt || a.createdAt || ''));
+      });
+    }
+
     function getFilteredRecords() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      return records.filter(r => {
+      const filtered = records.filter(r => {
         if (activeStatusFilter && String(r.deviceStatus || '').trim() !== activeStatusFilter) {
           return false;
         }
         if (!q) return true;
         return [
           r.deviceId, r.customerName, r.phone, r.branch, r.customerComment,
-          r.phoneModel, r.deviceStatus, r.color, r.technician, r.repairedItems
+          r.phoneModel, r.deviceStatus, r.color, r.technician, r.repairedItems,
+          extractDateOnly(r.receivedAt)
         ].some(v => String(v || '').toLowerCase().includes(q));
       });
+      return sortRecordsByReceivedDate(filtered);
     }
 
     function setStatusFilter(status) {
@@ -845,6 +874,7 @@ IMEI: 0
         return `
         <tr class="border-b border-[var(--card-border)] hover:bg-[var(--content)] transition text-center">
           <td class="p-3 font-mono text-xs whitespace-nowrap">${escapeHtml(r.deviceId)}</td>
+          <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(extractDateOnly(r.receivedAt) || '—')}</td>
           <td class="p-3 font-medium whitespace-nowrap">${escapeHtml(r.customerName)}</td>
           <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.phone)}</td>
           <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.color || '—')}</td>
@@ -880,7 +910,7 @@ IMEI: 0
         { header: 'موديل الهاتف', key: 'phoneModel', width: 18 },
         { header: 'اللون', key: 'color', width: 12 },
         { header: 'IMEI', key: 'imei', width: 18, text: true },
-        { header: 'وقت الاستلام', key: 'receivedAt', width: 22, text: true },
+        { header: 'تاريخ الاستلام', key: 'receivedAt', width: 16, text: true },
         { header: 'حالة الاستلام', key: 'condition', width: 14 },
         { header: 'التكلفة المتوقعة (جنيه)', key: 'cost', width: 20 },
         { header: 'طريقة الدفع', key: 'paymentMethod', width: 14 },
@@ -929,10 +959,13 @@ IMEI: 0
             cell.border = thinBorder;
           });
 
-          // Add data rows with full-row soft tint + bold status cell color
-          records.forEach((r) => {
+          // Sort by received date (date only) before exporting
+          const sortedRecords = sortRecordsByReceivedDate(records);
+          sortedRecords.forEach((r) => {
             const rowData = {};
-            columns.forEach(c => { rowData[c.key] = r[c.key] ?? ''; });
+            columns.forEach(c => {
+              rowData[c.key] = c.key === 'receivedAt' ? extractDateOnly(r[c.key]) : (r[c.key] ?? '');
+            });
             const row = ws.addRow(rowData);
             const st = getStatusStyle(r.deviceStatus);
             const hasStatus = Boolean(String(r.deviceStatus || '').trim());
@@ -975,7 +1008,7 @@ IMEI: 0
       }
 
       // Fallback: styled HTML .xls if ExcelJS CDN is unavailable offline
-      const rowsHtml = records.map(r => {
+      const rowsHtml = sortRecordsByReceivedDate(records).map(r => {
         const st = getStatusStyle(r.deviceStatus);
         const hasStatus = Boolean(String(r.deviceStatus || '').trim());
         const rowStyle = hasStatus ? `background-color:${st.rowExcelBg};` : '';
@@ -986,7 +1019,8 @@ IMEI: 0
         <tr style="${rowStyle}">
           ${columns.map(c => {
             const style = c.isStatus ? statusCellStyle : (c.text ? `mso-number-format:'\\@';` : '');
-            return `<td style="${style}">${escapeHtml(r[c.key])}</td>`;
+            const val = c.key === 'receivedAt' ? extractDateOnly(r[c.key]) : r[c.key];
+            return `<td style="${style}">${escapeHtml(val)}</td>`;
           }).join('')}
         </tr>`;
       }).join('');
@@ -1036,7 +1070,7 @@ IMEI: 0
 
       const headers = [
         'رقم الإيصال', 'الفرع', 'اسم العميل', 'رقم الهاتف',
-        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام',
+        'موديل الهاتف', 'اللون', 'IMEI', 'تاريخ الاستلام',
         'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
         'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية',
         'الفني', 'تاريخ التسليم الفعلي'
@@ -1050,7 +1084,7 @@ IMEI: 0
 
       const lines = [
         headers.map(h => csvCell(h)).join(','),
-        ...records.map(r => [
+        ...sortRecordsByReceivedDate(records).map(r => [
           csvCell(r.deviceId, true),
           csvCell(r.branch),
           csvCell(r.customerName),
@@ -1058,7 +1092,7 @@ IMEI: 0
           csvCell(r.phoneModel),
           csvCell(r.color),
           csvCell(r.imei, true),
-          csvCell(r.receivedAt, true),
+          csvCell(extractDateOnly(r.receivedAt), true),
           csvCell(r.condition),
           csvCell(r.cost),
           csvCell(r.paymentMethod),
@@ -1654,11 +1688,9 @@ IMEI: 0
 
     function normalizeTimestamp(str) {
       const s = normalizeDigits(stripBidi(str)).trim();
-      const m1 = s.match(/(\d{2}:\d{2}:\d{2})\s+(\d{4}-\d{2}-\d{2})/);
-      if (m1) return `${m1[2]} ${m1[1]}`;
-      const m2 = s.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
-      if (m2) return `${m2[1]} ${m2[2]}`;
-      return cleanOcrValue(s);
+      const dateOnly = extractDateOnly(s);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) return dateOnly;
+      return cleanOcrValue(dateOnly);
     }
 
     function normalizeCondition(str) {
@@ -1736,7 +1768,7 @@ IMEI: 0
         phone: 'رقم الهاتف',
         phoneModel: 'موديل الهاتف',
         imei: 'IMEI',
-        receivedAt: 'وقت الاستلام',
+        receivedAt: 'تاريخ الاستلام',
         deliveryAt: 'وقت التسليم',
         condition: 'حالة الاستلام',
         cost: 'التكلفة المتوقعة'
@@ -1881,7 +1913,7 @@ IMEI: 0
             } else if (/\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(ts)) {
               if (!result.receivedAt) {
                 result.receivedAt = ts;
-                transcript.push(`وقت الاستلام: ${ts}`);
+                transcript.push(`تاريخ الاستلام: ${ts}`);
               }
             } else if (/^\d+$/.test(engTxt.trim()) && lastField === 'phoneModel' && !result.imei) {
               result.imei = engTxt.trim();
@@ -1996,7 +2028,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
   "phone": "phone number digits preserving leading zero",
   "phoneModel": "phone model (use empty string if value is just () )",
   "imei": "IMEI value",
-  "receivedAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
+  "receivedAt": "date only normalized as YYYY-MM-DD (without time)",
   "condition": "condition word in Arabic e.g. سيء",
   "cost": "numeric amount digits only e.g. 2350",
   "paymentMethod": "payment method in Arabic e.g. كاش",
@@ -2068,7 +2100,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         `رقم الهاتف: ${result.phone}`,
         `موديل الهاتف: ${result.phoneModel}`,
         `IMEI: ${result.imei}`,
-        `وقت الاستلام: ${result.receivedAt}`,
+        `تاريخ الاستلام: ${result.receivedAt}`,
         `حالة الاستلام: ${result.condition}`,
         `التكلفة المتوقعة: ${result.cost}${result.cost ? ' جنيه' : ''}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
         `تعليق العميل: ${result.customerComment}`
@@ -2380,6 +2412,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         entry[field] = document.getElementById(field).value.trim();
       });
 
+      entry.receivedAt = extractDateOnly(entry.receivedAt);
       if (!entry.finalCost && entry.cost) entry.finalCost = entry.cost;
       if (!entry.repairedItems && entry.customerComment) entry.repairedItems = entry.customerComment;
 
@@ -2458,6 +2491,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
 
       for (const item of readyItems) {
         const d = applyReceiptDefaults(item.data || {});
+        d.receivedAt = extractDateOnly(d.receivedAt);
         if (!d.deviceId || !d.customerName || !d.phone) {
           skipped++;
           continue;

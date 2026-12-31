@@ -47,7 +47,7 @@ export async function GET(req: Request) {
     if (status) query.deviceStatus = status;
 
     const docs = await ReceiptRecord.find(query)
-      .sort({ createdAt: -1 })
+      .sort({ receivedAt: -1, createdAt: -1 })
       .limit(limit)
       .lean();
 
