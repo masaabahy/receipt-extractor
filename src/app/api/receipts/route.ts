@@ -16,7 +16,6 @@ function pickReceiptFields(body: Record<string, unknown>) {
     phoneModel: String(body.phoneModel ?? '').trim(),
     imei: String(body.imei ?? '').trim(),
     receivedAt: String(body.receivedAt ?? '').trim(),
-    deliveryAt: String(body.deliveryAt ?? '').trim(),
     condition: String(body.condition ?? '').trim(),
     cost: String(body.cost ?? '').trim(),
     paymentMethod: String(body.paymentMethod ?? '').trim(),

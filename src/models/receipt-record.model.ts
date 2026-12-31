@@ -18,7 +18,6 @@ export interface IReceiptRecord extends Document {
   phoneModel: string;
   imei: string;
   receivedAt: string;
-  deliveryAt: string;
   condition: string;
   cost: string;
   paymentMethod: string;
@@ -42,7 +41,6 @@ const ReceiptRecordSchema = new Schema<IReceiptRecord>(
     phoneModel: { type: String, default: '', trim: true },
     imei: { type: String, default: '', trim: true },
     receivedAt: { type: String, default: '', trim: true },
-    deliveryAt: { type: String, default: '', trim: true },
     condition: { type: String, default: '', trim: true },
     cost: { type: String, default: '', trim: true },
     paymentMethod: { type: String, default: '', trim: true },

@@ -264,14 +264,9 @@ hXLc1775664630
                 class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
             </div>
 
-            <div>
+            <div class="sm:col-span-2">
               <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت الاستلام</label>
               <input id="receivedAt" type="text" dir="ltr" placeholder="2026-04-08 18:10:30"
-                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-            <div>
-              <label for="deliveryAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت التسليم</label>
-              <input id="deliveryAt" type="text" dir="ltr" placeholder="2026-04-10 00:00:00"
                 class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
             </div>
 
@@ -417,7 +412,6 @@ hXLc1775664630
       phoneModel: '()',
       imei: '0',
       receivedAt: '2026-04-08 18:10:30',
-      deliveryAt: '2026-04-10 00:00:00',
       condition: 'سيء',
       cost: '2350',
       paymentMethod: 'كاش',
@@ -438,14 +432,13 @@ hXLc1775664630
 موديل الهاتف: ()
 IMEI: 0
 وقت الاستلام: 18:10:30 2026-04-08
-وقت التسليم: 00:00:00 2026-04-10
 حالة الاستلام: سيء
 التكلفة المتوقعة: 2350 جنيه - كاش
 تعليق العميل: بطاريه`;
 
     const FIELDS = [
       'deviceId', 'branch', 'customerName', 'phone', 'phoneModel', 'imei',
-      'receivedAt', 'deliveryAt', 'condition', 'cost', 'paymentMethod',
+      'receivedAt', 'condition', 'cost', 'paymentMethod',
       'customerComment', 'deviceStatus', 'color', 'finalCost',
       'technician', 'actualDeliveryDate', 'repairedItems'
     ];
@@ -561,7 +554,7 @@ IMEI: 0
 
       const result = {
         deviceId: '', branch: '', customerName: '', phone: '', phoneModel: '',
-        imei: '', receivedAt: '', deliveryAt: '', condition: '', cost: '',
+        imei: '', receivedAt: '', condition: '', cost: '',
         paymentMethod: '', customerComment: ''
       };
 
@@ -615,8 +608,8 @@ IMEI: 0
       const branchLine = lines.find(l => /branch|فرع/i.test(l) && !/[اأإ]?سم|العمي/.test(l));
       if (branchLine) result.branch = cleanOcrValue(branchLine);
 
-      // Device ID (e.g. hXLc1775664630 or slight OCR letter drift)
-      const idMatch = normalized.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
+      // Device ID (supports alphanumeric prefix + timestamp e.g. hXLc1775664630, qu8l1798735226, 0pux1797611641)
+      const idMatch = normalized.match(/\b(?=[a-zA-Z0-9]*[a-zA-Z])([a-zA-Z0-9]{3,6}\d{8,12})\b/);
       if (idMatch) result.deviceId = idMatch[1];
 
       // Customer Name (supports both "أسم العميل: علا وجدي" and "علا وجدي أسم العميل:")
@@ -637,14 +630,12 @@ IMEI: 0
       result.phoneModel = findRowValue(/(?:موديل\s*الهات[فق]|الموديل)\s*[:：]?/i);
       result.imei = findRowValue(/(?:[:：]?\s*IME[IL1]\s*[:：]?|السيريال\s*[:：]?)/i).replace(/[^\dA-Za-z]/g, '');
 
-      // Timestamps (supports OCR typos "الاسدلام" / "النسليم")
+      // Received timestamp (supports OCR typo "الاسدلام")
       result.receivedAt = findRowValue(/(?:وقت\s*ال[اإ]س[تد]لام|تاريخ\s*ال[اإ]س[تد]لام)\s*[:：]?/i);
-      result.deliveryAt = findRowValue(/(?:وقت\s*ال[تن]سليم|تاريخ\s*ال[تن]سليم)\s*[:：]?/i);
 
       // Fallback timestamp extraction (supports both "YYYY-MM-DD HH:MM:SS" and "HH:MM:SS YYYY-MM-DD")
       const dtMatches = normalized.match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || [];
       if (!result.receivedAt && dtMatches[0]) result.receivedAt = dtMatches[0].trim();
-      if (!result.deliveryAt && dtMatches[1]) result.deliveryAt = dtMatches[1].trim();
 
       // Condition
       result.condition = findRowValue(/(?:حال[ةه]\s*ال[اإ]س[تد]لام|الحال[ةه])\s*[:：]?/i);
@@ -775,7 +766,6 @@ IMEI: 0
         { header: 'اللون', key: 'color', width: 12 },
         { header: 'IMEI', key: 'imei', width: 18, text: true },
         { header: 'وقت الاستلام', key: 'receivedAt', width: 22, text: true },
-        { header: 'وقت التسليم (المتوقع)', key: 'deliveryAt', width: 22, text: true },
         { header: 'حالة الاستلام', key: 'condition', width: 14 },
         { header: 'التكلفة المتوقعة (جنيه)', key: 'cost', width: 20 },
         { header: 'طريقة الدفع', key: 'paymentMethod', width: 14 },
@@ -931,7 +921,7 @@ IMEI: 0
 
       const headers = [
         'رقم الإيصال', 'الفرع', 'اسم العميل', 'رقم الهاتف',
-        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام', 'وقت التسليم (المتوقع)',
+        'موديل الهاتف', 'اللون', 'IMEI', 'وقت الاستلام',
         'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
         'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية',
         'الفني', 'تاريخ التسليم الفعلي'
@@ -954,7 +944,6 @@ IMEI: 0
           csvCell(r.color),
           csvCell(r.imei, true),
           csvCell(r.receivedAt, true),
-          csvCell(r.deliveryAt, true),
           csvCell(r.condition),
           csvCell(r.cost),
           csvCell(r.paymentMethod),
@@ -1467,8 +1456,9 @@ IMEI: 0
 
           const extractHeader = (lines) => {
             for (const line of lines) {
-              const normalizedLine = line.replace(/[¢©]/g, 'c');
-              const idMatch = normalizedLine.match(/\b([a-zA-Z]{2,6}\d{8,14})\b/);
+              const normalizedLine = line.replace(/[¢©]/g, 'c').replace(/\s+/g, '');
+              const idMatch = normalizedLine.match(/\b(?=[a-zA-Z0-9]*[a-zA-Z])([a-zA-Z0-9]{3,6}\d{8,12})\b/) ||
+                              line.replace(/[¢©]/g, 'c').match(/\b(?=[a-zA-Z0-9]*[a-zA-Z])([a-zA-Z0-9]{3,6}\d{8,12})\b/);
               if (idMatch && !result.deviceId) {
                 result.deviceId = idMatch[1];
                 continue;
@@ -1542,10 +1532,12 @@ IMEI: 0
             }
             result.imei = raw;
             transcript.push(`${labelDisplay[field]}: ${result.imei}`);
-          } else if (field === 'receivedAt' || field === 'deliveryAt') {
+          } else if (field === 'receivedAt') {
             const raw = await ocrCell(engWorker, leftUrl, '7');
-            result[field] = normalizeTimestamp(raw);
-            transcript.push(`${labelDisplay[field]}: ${result[field]}`);
+            result.receivedAt = normalizeTimestamp(raw);
+            transcript.push(`${labelDisplay[field]}: ${result.receivedAt}`);
+          } else if (field === 'deliveryAt') {
+            // Intentionally ignored (expected delivery time removed)
           } else if (field === 'condition') {
             const raw = await ocrCell(araWorker, leftUrl, '7');
             result.condition = normalizeCondition(raw);
@@ -1587,9 +1579,6 @@ IMEI: 0
               if (!result.receivedAt) {
                 result.receivedAt = ts;
                 transcript.push(`وقت الاستلام: ${ts}`);
-              } else if (!result.deliveryAt) {
-                result.deliveryAt = ts;
-                transcript.push(`وقت التسليم: ${ts}`);
               }
             } else if (/^\d+$/.test(engTxt.trim()) && lastField === 'phoneModel' && !result.imei) {
               result.imei = engTxt.trim();
@@ -1680,7 +1669,6 @@ IMEI: 0
       }
       const engDates = (normalizeDigits(engTxt).match(/(?:\d{2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}|\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/g) || []).map(normalizeTimestamp);
       if (engDates[0]) parsed.receivedAt = engDates[0];
-      if (engDates[1]) parsed.deliveryAt = engDates[1];
       if ((!parsed.cost || parsed.cost === '0') && engParsed.cost && engParsed.cost !== '0') {
         parsed.cost = engParsed.cost;
       }
@@ -1706,7 +1694,6 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
   "phoneModel": "phone model (use empty string if value is just () )",
   "imei": "IMEI value",
   "receivedAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
-  "deliveryAt": "timestamp normalized as YYYY-MM-DD HH:MM:SS",
   "condition": "condition word in Arabic e.g. سيء",
   "cost": "numeric amount digits only e.g. 2350",
   "paymentMethod": "payment method in Arabic e.g. كاش",
@@ -1769,7 +1756,6 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       }
       if (result.phone) result.phone = normalizeDigits(result.phone).replace(/\s+/g, '');
       if (result.receivedAt) result.receivedAt = normalizeTimestamp(result.receivedAt);
-      if (result.deliveryAt) result.deliveryAt = normalizeTimestamp(result.deliveryAt);
       result.phoneModel = normalizePhoneModel(result.phoneModel);
 
       const transcript = [
@@ -1780,7 +1766,6 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         `موديل الهاتف: ${result.phoneModel}`,
         `IMEI: ${result.imei}`,
         `وقت الاستلام: ${result.receivedAt}`,
-        `وقت التسليم: ${result.deliveryAt}`,
         `حالة الاستلام: ${result.condition}`,
         `التكلفة المتوقعة: ${result.cost}${result.cost ? ' جنيه' : ''}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
         `تعليق العميل: ${result.customerComment}`
