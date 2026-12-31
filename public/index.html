@@ -47,321 +47,372 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4 sm:p-6">
-  <div class="max-w-6xl mx-auto space-y-5">
+  <div class="max-w-7xl mx-auto space-y-4">
 
     <!-- Header -->
-    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[var(--border)]">
-      <div>
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">مستخرج بيانات إيصالات الصيانة</h1>
-        <p class="text-sm text-[var(--muted-foreground)] mt-1">
-          استخرج بيانات الإيصالات (Deepfix / Dream2000)، احفظها محلياً، وصدّرها إلى شيت Excel بضغطة زر.
+    <header class="bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-sm">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">مستخرج بيانات إيصالات الصيانة</h1>
+          <span id="dbStatusBadge"
+            class="text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] font-medium">
+            جاري التحقق من الاتصال...
+          </span>
+        </div>
+        <p id="dbHint" class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          استخرج إيصالاً واحداً أو عدة إيصالات دفعة واحدة بالتتابع، راجع البيانات، وصدّرها إلى Excel.
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
+        <button id="dbSyncBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+          مزامنة MongoDB
+        </button>
+        <button id="dbPushAllBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+          رفع المحلي للقاعدة
+        </button>
         <button id="exportXlsBtn" type="button"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
-          <span>تصدير Excel (.xlsx)</span>
+          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          تصدير Excel (.xlsx)
         </button>
         <button id="exportCsvBtn" type="button"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
-          <span>تصدير CSV</span>
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+          CSV
         </button>
       </div>
     </header>
 
-    <!-- MongoDB Sync Panel -->
-    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3 sm:p-4 space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-sm font-semibold">قاعدة البيانات (MongoDB — <code>receipt_records</code>)</span>
-          <span id="dbStatusBadge"
-            class="text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">
-            جاري التحقق من الاتصال...
-          </span>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button id="dbSyncBtn" type="button"
-            class="px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
-            مزامنة من القاعدة
-          </button>
-          <button id="dbPushAllBtn" type="button"
-            class="px-3 py-1 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
-            رفع المحلي للقاعدة
-          </button>
-        </div>
+    <!-- Statistics Dashboard (Clickable Filter Cards) -->
+    <section class="space-y-2.5" aria-label="إحصائيات الأجهزة">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <button type="button" data-status-filter=""
+          class="stat-card text-right bg-[var(--card)] border-2 border-[var(--primary)] rounded-xl p-3.5 transition hover:shadow-sm cursor-pointer">
+          <div class="text-xs text-[var(--muted-foreground)] font-medium">إجمالي الأجهزة</div>
+          <div id="kpiCount" class="text-2xl font-bold mt-1 tabular-nums">0</div>
+        </button>
+        <button type="button" data-status-filter="منتهي وتم التسليم"
+          class="stat-card text-right bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3.5 transition hover:shadow-sm cursor-pointer">
+          <div class="text-xs font-medium text-emerald-700 dark:text-emerald-400">منتهي وتم التسليم</div>
+          <div id="kpiDoneDelivered" class="text-2xl font-bold mt-1 tabular-nums text-emerald-700 dark:text-emerald-400">0</div>
+        </button>
+        <button type="button" data-status-filter="منتهي ولم يتم التسليم"
+          class="stat-card text-right bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3.5 transition hover:shadow-sm cursor-pointer">
+          <div class="text-xs font-medium text-teal-700 dark:text-teal-400">منتهي ولم يُسلَّم</div>
+          <div id="kpiDonePending" class="text-2xl font-bold mt-1 tabular-nums text-teal-700 dark:text-teal-400">0</div>
+        </button>
+        <button type="button" data-status-filter="جاري العمل عليه"
+          class="stat-card text-right bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3.5 transition hover:shadow-sm cursor-pointer">
+          <div class="text-xs font-medium text-amber-700 dark:text-amber-400">جاري العمل عليه</div>
+          <div id="kpiInProgress" class="text-2xl font-bold mt-1 tabular-nums text-amber-700 dark:text-amber-400">0</div>
+        </button>
+        <button type="button" data-status-filter="رفض من قبل العميل"
+          class="stat-card text-right bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3.5 transition hover:shadow-sm cursor-pointer">
+          <div class="text-xs font-medium text-rose-700 dark:text-rose-400">رفض من العميل</div>
+          <div id="kpiRejectedCustomer" class="text-2xl font-bold mt-1 tabular-nums text-rose-700 dark:text-rose-400">0</div>
+        </button>
+        <button type="button" data-status-filter="رفض من قبل مركز الصيانه"
+          class="stat-card text-right bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-3.5 transition hover:shadow-sm cursor-pointer">
+          <div class="text-xs font-medium text-red-700 dark:text-red-400">رفض من المركز</div>
+          <div id="kpiRejectedCenter" class="text-2xl font-bold mt-1 tabular-nums text-red-700 dark:text-red-400">0</div>
+        </button>
       </div>
-      <p id="dbHint" class="text-xs text-[var(--muted-foreground)]">
-        يتصل التطبيق تلقائياً بمجموعة <code>receipt_records</code> داخل نفس قاعدة بيانات MongoDB بمجرد ضبط <code>MONGODB_URI</code> في إعدادات Vercel.
-      </p>
-    </section>
-
-    <!-- Summary KPIs -->
-    <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
-        <div class="text-xs text-[var(--muted-foreground)]">عدد الإيصالات المحفوظة</div>
-        <div id="kpiCount" class="text-2xl font-bold mt-1 tabular-nums">0</div>
-      </div>
-      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
-        <div class="text-xs text-[var(--muted-foreground)]">إجمالي التكلفة المتوقعة</div>
-        <div class="text-2xl font-bold mt-1 tabular-nums">
-          <span id="kpiTotalCost">0</span>
-          <span class="text-sm font-medium text-[var(--muted-foreground)]">جنيه</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)]">
+        <div class="flex flex-wrap items-center gap-4">
+          <span>إجمالي التكلفة: <strong id="kpiTotalCost" class="text-[var(--foreground)] tabular-nums">0</strong> جنيه</span>
+          <span>الفروع المسجلة: <strong id="kpiBranches" class="text-[var(--foreground)] tabular-nums">0</strong></span>
+          <span id="kpiUnsetWrap" class="hidden">بدون حالة: <strong id="kpiUnset" class="text-[var(--foreground)] tabular-nums">0</strong></span>
         </div>
-      </div>
-      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4">
-        <div class="text-xs text-[var(--muted-foreground)]">عدد الفروع المسجلة</div>
-        <div id="kpiBranches" class="text-2xl font-bold mt-1 tabular-nums">0</div>
+        <span class="hidden sm:inline">اضغط على أي بطاقة لتصفية الجدول</span>
       </div>
     </section>
 
     <!-- Toast / Status Banner -->
-    <div id="toast" class="hidden rounded-lg px-4 py-2.5 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"></div>
+    <div id="toast" class="hidden rounded-xl px-4 py-2.5 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-sm"></div>
 
-    <!-- Main Content: Extractor & Form -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <!-- Main Workspace: Upload/Batch (4 cols) + Tabs/Form (8 cols) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-      <!-- Right Column (in RTL): Input Tools (Image OCR + Smart Paste) -->
-      <section class="lg:col-span-5 space-y-4">
-        <!-- Image Upload & OCR -->
-        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
+      <!-- Right Column (RTL): Upload & Sequential Batch Extraction -->
+      <section class="lg:col-span-4 space-y-3">
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-4 space-y-3 shadow-sm">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">١. ارفع صورة الإيصال واستخرج البيانات</h2>
-            <div class="relative inline-flex items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] transition">
-              <span class="text-xs px-3 py-1.5 text-[var(--foreground)] pointer-events-none">اختر صورة</span>
-              <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/*"
-                aria-label="اختر صورة الإيصال"
+            <h2 class="text-sm font-bold">١. صور الإيصالات</h2>
+            <div class="relative inline-flex items-center overflow-hidden rounded-lg bg-[var(--content)] border border-[var(--border)] hover:opacity-90 transition">
+              <span class="text-xs font-semibold px-3 py-1.5 text-[var(--foreground)] pointer-events-none">+ اختر صورة أو أكثر</span>
+              <input id="imageInput" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/*"
+                aria-label="اختر صورة أو مجموعة صور للإيصالات"
                 class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
             </div>
           </div>
+
           <div id="imagePreviewBox" tabindex="0"
-            class="rounded-lg border border-dashed border-[var(--border)] bg-[var(--background)] min-h-[140px] flex flex-col items-center justify-center p-3 text-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
-            <p class="text-xs text-[var(--muted-foreground)]">
-              اختر صورة الإيصال، أو اسحبها وأفلتها هنا، أو الصقها بـ <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>.
+            class="rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] min-h-[160px] flex flex-col items-center justify-center p-3 text-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              اختر صورة واحدة أو مجموعة صور معاً، أو اسحبها هنا، أو الصق بـ
+              <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>
             </p>
           </div>
-          <div class="space-y-2">
-            <label for="extractionMode" class="block text-xs text-[var(--muted-foreground)]">طريقة الاستخراج:</label>
+
+          <button id="ocrBtn" type="button" disabled
+            class="w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
+            استخراج البيانات من الصور
+          </button>
+
+          <div id="ocrProgressWrap" class="hidden space-y-1.5 bg-[var(--background)] border border-[var(--card-border)] rounded-xl p-2.5">
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] gap-2">
+              <span id="ocrStatus" class="truncate">جاري تجهيز محرك القراءة...</span>
+              <span id="ocrPercent" class="tabular-nums font-mono font-semibold shrink-0">0%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">
+              <div id="ocrProgressBar" class="h-full bg-[var(--primary)] transition-all duration-200" style="width: 0%;"></div>
+            </div>
+            <div id="batchProgressLabel" class="hidden text-[11px] text-[var(--muted-foreground)] text-center font-medium"></div>
+          </div>
+        </div>
+
+        <!-- Collapsible Advanced Settings (Engine & Gemini Key) -->
+        <details class="bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-3.5 shadow-sm group">
+          <summary class="text-xs font-semibold text-[var(--muted-foreground)] cursor-pointer select-none flex items-center justify-between">
+            <span>إعدادات محرك الاستخراج (مجاني / Gemini AI)</span>
+            <span class="text-[11px] group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="pt-3 space-y-2.5">
             <select id="extractionMode"
               class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
               <option value="smart_ocr">استخراج ذكي مجاني (تحليل الجدول تلقائياً — بدون API)</option>
               <option value="gemini_ai">ذكاء اصطناعي Gemini AI (دقة 100% — بمفتاح مجاني)</option>
             </select>
-          </div>
-          <div id="geminiSettingsBox" class="hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <label for="geminiApiKey" class="text-xs font-medium text-[var(--foreground)]">مفتاح Gemini API</label>
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
-                class="text-xs text-[var(--link)] hover:underline">احصل على مفتاح مجاني</a>
+            <div id="geminiSettingsBox" class="hidden rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label for="geminiApiKey" class="text-xs font-medium text-[var(--foreground)]">مفتاح Gemini API</label>
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
+                  class="text-xs text-[var(--link)] hover:underline">احصل على مفتاح مجاني</a>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="geminiApiKey" type="password" dir="ltr" placeholder="AIza..."
+                  class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-2.5 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                <button id="toggleKeyBtn" type="button"
+                  class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer whitespace-nowrap">
+                  إظهار
+                </button>
+              </div>
+              <p class="text-[11px] text-[var(--muted-foreground)]">يُحفظ المفتاح داخل متصفحك فقط.</p>
             </div>
-            <div class="flex items-center gap-2">
-              <input id="geminiApiKey" type="password" dir="ltr" placeholder="AIza..."
-                class="flex-1 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-3 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              <button id="toggleKeyBtn" type="button"
-                class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer whitespace-nowrap">
-                إظهار
-              </button>
-            </div>
-            <p class="text-xs text-[var(--muted-foreground)]">
-              يُحفظ المفتاح داخل متصفحك فقط (<code>localStorage</code>) ولا يُرسل إلا إلى خوادم Google Gemini مباشرةً.
+            <p class="text-[11px] text-[var(--muted-foreground)]">
+              يقرأ المحرك الذكي كل خلية على حدة ويستخرج الصور بالتتابع لتفادي الأخطاء.
             </p>
           </div>
-          <button id="ocrBtn" type="button" disabled
-            class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
-            استخراج البيانات من الصورة تلقائياً
-          </button>
-          <div id="ocrProgressWrap" class="hidden space-y-1.5">
-            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
-              <span id="ocrStatus">جاري تجهيز محرك القراءة...</span>
-              <span id="ocrPercent" class="tabular-nums font-mono">0%</span>
-            </div>
-            <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">
-              <div id="ocrProgressBar" class="h-full bg-[var(--primary)] transition-all duration-200" style="width: 0%;"></div>
-            </div>
-          </div>
-          <p class="text-xs text-[var(--muted-foreground)]">
-            يقسم المحرك الذكي جدول الإيصال إلى خلايا منفصلة ويزيل الحدود تلقائياً لقراءة أدق (~3.6MB تُحمَّل مرة واحدة فقط ثم تُعاد استخدامها فوراً).
-          </p>
-        </div>
+        </details>
 
-        <!-- Smart Paste Extractor -->
-        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">أو: لصق النص / مراجعة النص المستخرج</h2>
-            <button id="loadSampleTextBtn" type="button"
-              class="text-xs text-[var(--link)] hover:underline cursor-pointer">
-              تحميل نص الإيصال المرفق
-            </button>
+        <!-- Collapsible Manual Text Paste / Raw OCR Transcript -->
+        <details class="bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-3.5 shadow-sm group">
+          <summary class="text-xs font-semibold text-[var(--muted-foreground)] cursor-pointer select-none flex items-center justify-between">
+            <span>النص المستخرج / لصق نص إيصال يدوياً</span>
+            <span class="text-[11px] group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="pt-3 space-y-2.5">
+            <div class="flex items-center justify-end">
+              <button id="loadSampleTextBtn" type="button"
+                class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+                تحميل نص تجريبي
+              </button>
+            </div>
+            <textarea id="rawText" rows="5"
+              placeholder="يظهر هنا النص المقروء من الصورة، أو الصق نص الإيصال يدوياً..."
+              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
+            <div class="flex items-center gap-2">
+              <button id="parseBtn" type="button"
+                class="flex-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">
+                توزيع النص على الحقول
+              </button>
+              <button id="clearRawBtn" type="button"
+                class="px-3 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+                مسح
+              </button>
+            </div>
           </div>
-          <p class="text-xs text-[var(--muted-foreground)]">
-            يظهر هنا النص المقروء من الصورة تلقائياً، أو يمكنك لصق نص الإيصال يدوياً والضغط على توزيع الحقول.
-          </p>
-          <textarea id="rawText" rows="6"
-            placeholder="مثال:
-Obour ( golf 1 ) Branch
-hXLc1775664630
-أسم العميل: علا وجدي
-رقم الهاتف: 01013872911
-التكلفة المتوقعة: 2350 جنيه - كاش
-..."
-            class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)] resize-y"></textarea>
-          <div class="flex items-center gap-2">
-            <button id="parseBtn" type="button"
-              class="flex-1 px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] hover:opacity-90 transition cursor-pointer">
-              توزيع النص على الحقول
-            </button>
-            <button id="clearRawBtn" type="button"
-              class="px-3 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
-              مسح
-            </button>
-          </div>
-        </div>
+        </details>
       </section>
 
-      <!-- Left Column (in RTL): Structured Form -->
-      <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
-          <h2 id="formHeading" class="text-sm font-semibold">٢. مراجعة وحفظ بيانات الإيصال</h2>
-          <button id="resetFormBtn" type="button"
-            class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
-            إيصال جديد
-          </button>
+      <!-- Left Column (RTL): Batch Tabs + Structured Form -->
+      <section class="lg:col-span-8 space-y-3">
+
+        <!-- Batch Queue Tabs Bar -->
+        <div id="batchTabsSection" class="hidden bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-3.5 space-y-2.5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold">تبويبات الإيصالات</span>
+              <span id="batchCountBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)] tabular-nums">0 / 0</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="saveAllBatchBtn" type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer">
+                حفظ الجميع
+              </button>
+              <button id="clearBatchBtn" type="button"
+                class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--content)] transition cursor-pointer">
+                مسح القائمة
+              </button>
+            </div>
+          </div>
+          <div id="batchTabsList" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
         </div>
 
-        <form id="receiptForm" class="space-y-3">
-          <input type="hidden" id="editingId" value="" />
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label for="deviceId" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الإيصال / Device ID *</label>
-              <input id="deviceId" type="text" required placeholder="مثال: hXLc1775664630"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-            <div>
-              <label for="branch" class="block text-xs text-[var(--muted-foreground)] mb-1">الفرع</label>
-              <input id="branch" type="text" placeholder="مثال: Obour ( golf 1 ) Branch"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-
-            <div>
-              <label for="customerName" class="block text-xs text-[var(--muted-foreground)] mb-1">اسم العميل *</label>
-              <input id="customerName" type="text" required placeholder="مثال: علا وجدي"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-            <div>
-              <label for="phone" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الهاتف *</label>
-              <input id="phone" type="text" required dir="ltr" placeholder="01013872911"
-                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-
-            <div>
-              <label for="phoneModel" class="block text-xs text-[var(--muted-foreground)] mb-1">موديل الهاتف</label>
-              <input id="phoneModel" type="text" placeholder="مثال: iPhone 13"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-            <div>
-              <label for="imei" class="block text-xs text-[var(--muted-foreground)] mb-1">IMEI</label>
-              <input id="imei" type="text" dir="ltr" placeholder="0"
-                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-
-            <div class="sm:col-span-2">
-              <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت الاستلام</label>
-              <input id="receivedAt" type="text" dir="ltr" placeholder="2026-04-08 18:10:30"
-                class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-
-            <div>
-              <label for="condition" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الاستلام</label>
-              <input id="condition" type="text" placeholder="مثال: سيء / جيد / ممتاز"
-                class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label for="cost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة (جنيه)</label>
-                <input id="cost" type="number" min="0" step="0.01" placeholder="2350"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-              <div>
-                <label for="paymentMethod" class="block text-xs text-[var(--muted-foreground)] mb-1">طريقة الدفع</label>
-                <input id="paymentMethod" type="text" placeholder="كاش"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-            </div>
-
-          </div>
-
-          <div>
-            <label for="customerComment" class="block text-xs text-[var(--muted-foreground)] mb-1">تعليق العميل</label>
-            <input id="customerComment" type="text" placeholder="مثال: بطاريه"
-              class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-          </div>
-
-          <!-- Manual Fields Section -->
-          <div class="pt-3 border-t border-[var(--card-border)] space-y-3">
-            <h3 class="text-xs font-semibold text-[var(--muted-foreground)]">بيانات المتابعة والصيانة (إدخال يدوي)</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label for="deviceStatus" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الجهاز</label>
-                <select id="deviceStatus"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
-                  <option value="">— اختر حالة الجهاز —</option>
-                  <option value="جاري العمل عليه">جاري العمل عليه</option>
-                  <option value="منتهي ولم يتم التسليم">منتهي ولم يتم التسليم</option>
-                  <option value="منتهي وتم التسليم">منتهي وتم التسليم</option>
-                  <option value="رفض من قبل العميل">رفض من قبل العميل</option>
-                  <option value="رفض من قبل مركز الصيانه">رفض من قبل مركز الصيانه</option>
-                </select>
-              </div>
-              <div>
-                <label for="color" class="block text-xs text-[var(--muted-foreground)] mb-1">اللون</label>
-                <input id="color" type="text" placeholder="مثال: أسود / أزرق"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-
-              <div>
-                <label for="finalCost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة النهائية (جنيه)</label>
-                <input id="finalCost" type="number" min="0" step="0.01" placeholder="مثال: 2350"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-              <div>
-                <label for="technician" class="block text-xs text-[var(--muted-foreground)] mb-1">الفني</label>
-                <input id="technician" type="text" placeholder="اسم الفني المسؤول"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-
-              <div>
-                <label for="actualDeliveryDate" class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ التسليم</label>
-                <input id="actualDeliveryDate" type="date" dir="ltr"
-                  class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-              <div>
-                <label for="repairedItems" class="block text-xs text-[var(--muted-foreground)] mb-1">ما تم إصلاحه</label>
-                <input id="repairedItems" type="text" placeholder="مثال: تغيير بطارية أصلية"
-                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-              </div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2 pt-2">
-            <button id="saveBtn" type="submit"
-              class="px-5 py-2 rounded-lg text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
-              حفظ الإيصال
-            </button>
-            <button id="cancelEditBtn" type="button"
-              class="hidden px-4 py-2 rounded-lg text-sm border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
-              إلغاء التعديل
+        <!-- Review & Save Form -->
+        <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--card-border)] pb-3">
+            <h2 id="formHeading" class="text-sm font-bold">٢. مراجعة وحفظ بيانات الإيصال</h2>
+            <button id="resetFormBtn" type="button"
+              class="text-xs px-2.5 py-1 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              + إيصال جديد
             </button>
           </div>
-        </form>
+
+          <form id="receiptForm" class="space-y-4">
+            <input type="hidden" id="editingId" value="" />
+
+            <!-- Group 1: Extracted Receipt Data -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div>
+                <label for="deviceId" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الإيصال *</label>
+                <input id="deviceId" type="text" required placeholder="مثال: qu8l1798735226"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="customerName" class="block text-xs text-[var(--muted-foreground)] mb-1">اسم العميل *</label>
+                <input id="customerName" type="text" required placeholder="مثال: محمود رافت"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="phone" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الهاتف *</label>
+                <input id="phone" type="text" required dir="ltr" placeholder="01068241058"
+                  class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div>
+                <label for="branch" class="block text-xs text-[var(--muted-foreground)] mb-1">الفرع</label>
+                <input id="branch" type="text" placeholder="Obour ( golf 1 ) Branch"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="phoneModel" class="block text-xs text-[var(--muted-foreground)] mb-1">موديل الهاتف</label>
+                <input id="phoneModel" type="text" placeholder="مثال: iPhone XS Max"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="imei" class="block text-xs text-[var(--muted-foreground)] mb-1">IMEI</label>
+                <input id="imei" type="text" dir="ltr" placeholder="0"
+                  class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+
+              <div>
+                <label for="receivedAt" class="block text-xs text-[var(--muted-foreground)] mb-1">وقت الاستلام</label>
+                <input id="receivedAt" type="text" dir="ltr" placeholder="2026-12-31 18:40:26"
+                  class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="condition" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الاستلام</label>
+                <input id="condition" type="text" placeholder="مثال: سيء / جيد"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label for="cost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة المبدئية</label>
+                  <input id="cost" type="number" min="0" step="0.01" placeholder="2080"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+                <div>
+                  <label for="paymentMethod" class="block text-xs text-[var(--muted-foreground)] mb-1">الدفع</label>
+                  <input id="paymentMethod" type="text" placeholder="كاش"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+              </div>
+
+              <div class="sm:col-span-2 lg:col-span-3">
+                <label for="customerComment" class="block text-xs text-[var(--muted-foreground)] mb-1">تعليق العميل</label>
+                <input id="customerComment" type="text" placeholder="مثال: بطاريه + ظهر"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+            </div>
+
+            <!-- Group 2: Maintenance & Follow-up Fields -->
+            <div class="pt-3.5 border-t border-[var(--card-border)] space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xs font-bold text-[var(--muted-foreground)]">بيانات المتابعة والصيانة</h3>
+                <span class="text-[11px] text-[var(--muted-foreground)]">تُملأ التكلفة النهائية وما تم إصلاحه تلقائياً من الإيصال ويمكن تعديلهما</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div>
+                  <label for="deviceStatus" class="block text-xs text-[var(--muted-foreground)] mb-1">حالة الجهاز</label>
+                  <select id="deviceStatus"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+                    <option value="">— اختر حالة الجهاز —</option>
+                    <option value="جاري العمل عليه">جاري العمل عليه</option>
+                    <option value="منتهي ولم يتم التسليم">منتهي ولم يتم التسليم</option>
+                    <option value="منتهي وتم التسليم">منتهي وتم التسليم</option>
+                    <option value="رفض من قبل العميل">رفض من قبل العميل</option>
+                    <option value="رفض من قبل مركز الصيانه">رفض من قبل مركز الصيانه</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="finalCost" class="block text-xs text-[var(--muted-foreground)] mb-1">التكلفة النهائية (جنيه)</label>
+                  <input id="finalCost" type="number" min="0" step="0.01" placeholder="تساوي المبدئية افتراضياً"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+                <div>
+                  <label for="color" class="block text-xs text-[var(--muted-foreground)] mb-1">اللون</label>
+                  <input id="color" type="text" placeholder="مثال: أسود / أزرق"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+
+                <div>
+                  <label for="technician" class="block text-xs text-[var(--muted-foreground)] mb-1">الفني</label>
+                  <input id="technician" type="text" placeholder="اسم الفني المسؤول"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+                <div>
+                  <label for="actualDeliveryDate" class="block text-xs text-[var(--muted-foreground)] mb-1">تاريخ التسليم</label>
+                  <input id="actualDeliveryDate" type="date" dir="ltr"
+                    class="w-full text-right rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+                <div>
+                  <label for="repairedItems" class="block text-xs text-[var(--muted-foreground)] mb-1">ما تم إصلاحه</label>
+                  <input id="repairedItems" type="text" placeholder="يساوي تعليق العميل افتراضياً"
+                    class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="saveBtn" type="submit"
+                class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+                حفظ الإيصال
+              </button>
+              <button id="saveAllFormBtn" type="button"
+                class="hidden px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition cursor-pointer">
+                حفظ الجميع
+              </button>
+              <button id="cancelEditBtn" type="button"
+                class="hidden px-4 py-2.5 rounded-xl text-sm border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+                إلغاء التعديل
+              </button>
+            </div>
+          </form>
+        </div>
       </section>
     </div>
 
     <!-- Saved Records Table -->
-    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-4 sm:p-5 space-y-4">
+    <section class="bg-[var(--card)] border border-[var(--card-border)] rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 class="text-sm font-semibold">٣. السجل المحفوظ</h2>
-          <p class="text-xs text-[var(--muted-foreground)]">تُحفظ البيانات محلياً في المتصفح وتُزامَن تلقائياً مع MongoDB عند تفعيل الربط.</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm font-bold">٣. السجل المحفوظ</h2>
+          <span id="tableCountBadge" class="text-xs px-2 py-0.5 rounded-full bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)] tabular-nums">0</span>
+          <button id="clearStatusFilterBtn" type="button"
+            class="hidden text-xs px-2.5 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            إلغاء التصفية ×
+          </button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <input id="searchInput" type="search" placeholder="ابحث بالاسم، الهاتف، الكود، الفني..."
@@ -373,8 +424,8 @@ hXLc1775664630
         </div>
       </div>
 
-      <div class="overflow-x-auto rounded-lg border border-[var(--card-border)]">
-        <table class="w-full text-sm text-right border-collapse min-w-[1100px]">
+      <div class="overflow-x-auto rounded-xl border border-[var(--card-border)]">
+        <table class="w-full text-sm text-center border-collapse min-w-[1050px]">
           <thead class="bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
             <tr>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">رقم الإيصال</th>
@@ -387,14 +438,14 @@ hXLc1775664630
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفني</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة النهائية</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">تاريخ التسليم</th>
-              <th class="p-3 font-semibold border-b border-[var(--card-border)] text-center">إجراءات</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">إجراءات</th>
             </tr>
           </thead>
           <tbody id="recordsBody"></tbody>
         </table>
       </div>
       <div id="emptyState" class="hidden text-center py-8 text-sm text-[var(--muted-foreground)]">
-        لا توجد إيصالات مطابقة للبحث حالياً.
+        لا توجد إيصالات مطابقة حالياً.
       </div>
     </section>
 
@@ -693,15 +744,77 @@ IMEI: 0
       document.getElementById('cancelEditBtn').classList.add('hidden');
     }
 
+    let activeStatusFilter = '';
+
     function getFilteredRecords() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      if (!q) return records;
-      return records.filter(r =>
-        [
+      return records.filter(r => {
+        if (activeStatusFilter && String(r.deviceStatus || '').trim() !== activeStatusFilter) {
+          return false;
+        }
+        if (!q) return true;
+        return [
           r.deviceId, r.customerName, r.phone, r.branch, r.customerComment,
           r.phoneModel, r.deviceStatus, r.color, r.technician, r.repairedItems
-        ].some(v => String(v || '').toLowerCase().includes(q))
-      );
+        ].some(v => String(v || '').toLowerCase().includes(q));
+      });
+    }
+
+    function setStatusFilter(status) {
+      activeStatusFilter = (activeStatusFilter === status) ? '' : status;
+      render();
+    }
+
+    function updateStatsDashboard() {
+      const counts = {
+        'منتهي وتم التسليم': 0,
+        'منتهي ولم يتم التسليم': 0,
+        'جاري العمل عليه': 0,
+        'رفض من قبل العميل': 0,
+        'رفض من قبل مركز الصيانه': 0,
+        unset: 0
+      };
+      records.forEach(r => {
+        const s = String(r.deviceStatus || '').trim();
+        if (Object.prototype.hasOwnProperty.call(counts, s)) counts[s]++;
+        else counts.unset++;
+      });
+
+      document.getElementById('kpiCount').textContent = records.length;
+      document.getElementById('kpiDoneDelivered').textContent = counts['منتهي وتم التسليم'];
+      document.getElementById('kpiDonePending').textContent = counts['منتهي ولم يتم التسليم'];
+      document.getElementById('kpiInProgress').textContent = counts['جاري العمل عليه'];
+      document.getElementById('kpiRejectedCustomer').textContent = counts['رفض من قبل العميل'];
+      document.getElementById('kpiRejectedCenter').textContent = counts['رفض من قبل مركز الصيانه'];
+
+      const unsetWrap = document.getElementById('kpiUnsetWrap');
+      if (unsetWrap) {
+        document.getElementById('kpiUnset').textContent = counts.unset;
+        unsetWrap.classList.toggle('hidden', counts.unset === 0);
+      }
+
+      const totalCost = records.reduce((sum, r) => sum + (parseFloat(r.finalCost || r.cost) || 0), 0);
+      document.getElementById('kpiTotalCost').textContent = totalCost.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const uniqueBranches = new Set(records.map(r => (r.branch || '').trim()).filter(Boolean));
+      document.getElementById('kpiBranches').textContent = uniqueBranches.size;
+
+      document.querySelectorAll('.stat-card').forEach(card => {
+        const f = card.dataset.statusFilter ?? '';
+        const isActive = f === activeStatusFilter;
+        card.classList.toggle('border-2', isActive);
+        card.classList.toggle('border-[var(--primary)]', isActive);
+        card.classList.toggle('border-[var(--card-border)]', !isActive);
+      });
+
+      const clearFilterBtn = document.getElementById('clearStatusFilterBtn');
+      if (clearFilterBtn) {
+        if (activeStatusFilter) {
+          clearFilterBtn.textContent = `تصفية: ${activeStatusFilter} ×`;
+          clearFilterBtn.classList.remove('hidden');
+        } else {
+          clearFilterBtn.classList.add('hidden');
+        }
+      }
     }
 
     function render() {
@@ -709,11 +822,13 @@ IMEI: 0
       const emptyState = document.getElementById('emptyState');
       const filtered = getFilteredRecords();
 
-      document.getElementById('kpiCount').textContent = records.length;
-      const totalCost = records.reduce((sum, r) => sum + (parseFloat(r.finalCost || r.cost) || 0), 0);
-      document.getElementById('kpiTotalCost').textContent = totalCost.toLocaleString('en-US', { maximumFractionDigits: 2 });
-      const uniqueBranches = new Set(records.map(r => (r.branch || '').trim()).filter(Boolean));
-      document.getElementById('kpiBranches').textContent = uniqueBranches.size;
+      updateStatsDashboard();
+      const tableCountBadge = document.getElementById('tableCountBadge');
+      if (tableCountBadge) {
+        tableCountBadge.textContent = filtered.length === records.length
+          ? `${records.length}`
+          : `${filtered.length} / ${records.length}`;
+      }
 
       if (filtered.length === 0) {
         tbody.innerHTML = '';
@@ -728,7 +843,7 @@ IMEI: 0
           ? `<span class="inline-block px-2 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap" style="background-color:${st.bg};color:${st.text};border-color:${st.border};">${escapeHtml(r.deviceStatus)}</span>`
           : '—';
         return `
-        <tr class="border-b border-[var(--card-border)] hover:bg-[var(--content)] transition">
+        <tr class="border-b border-[var(--card-border)] hover:bg-[var(--content)] transition text-center">
           <td class="p-3 font-mono text-xs whitespace-nowrap">${escapeHtml(r.deviceId)}</td>
           <td class="p-3 font-medium whitespace-nowrap">${escapeHtml(r.customerName)}</td>
           <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.phone)}</td>
@@ -738,7 +853,7 @@ IMEI: 0
           <td class="p-3 text-xs max-w-[180px] truncate" title="${escapeHtml(r.repairedItems)}">${escapeHtml(r.repairedItems || '—')}</td>
           <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.technician || '—')}</td>
           <td class="p-3 text-xs tabular-nums whitespace-nowrap font-semibold">
-            ${r.finalCost ? `${escapeHtml(r.finalCost)} ج` : (r.cost ? `<span class="text-[var(--muted-foreground)] font-normal">${escapeHtml(r.cost)} ج (متوقع)</span>` : '—')}
+            ${r.finalCost ? `${escapeHtml(r.finalCost)} ج` : (r.cost ? `<span class="text-[var(--muted-foreground)] font-normal">${escapeHtml(r.cost)} ج (مبدئي)</span>` : '—')}
           </td>
           <td class="p-3 font-mono text-xs tabular-nums whitespace-nowrap" dir="ltr">${escapeHtml(r.actualDeliveryDate || '—')}</td>
           <td class="p-3 text-center whitespace-nowrap">
@@ -829,7 +944,7 @@ IMEI: 0
               cell.border = thinBorder;
               cell.alignment = {
                 vertical: 'middle',
-                horizontal: c.isStatus ? 'center' : 'right',
+                horizontal: 'center',
                 wrapText: true
               };
               if (hasStatus && c.isStatus) {
@@ -893,8 +1008,8 @@ IMEI: 0
           </xml><![endif]-->
           <style>
             table { border-collapse: collapse; direction: rtl; font-family: Arial, Tahoma, sans-serif; font-size: 12pt; }
-            th { background-color: #1f2937; color: #ffffff; font-weight: bold; border: 1px solid #d1d5db; padding: 8px; }
-            td { border: 1px solid #d1d5db; padding: 6px; vertical-align: middle; }
+            th { background-color: #1f2937; color: #ffffff; font-weight: bold; border: 1px solid #d1d5db; padding: 8px; text-align: center; vertical-align: middle; }
+            td { border: 1px solid #d1d5db; padding: 6px; text-align: center; vertical-align: middle; }
           </style>
         </head>
         <body>
@@ -985,7 +1100,7 @@ IMEI: 0
         showToast('الرجاء لصق نص الإيصال أولاً.', true);
         return;
       }
-      const parsed = parseReceiptText(text);
+      const parsed = applyReceiptDefaults(parseReceiptText(text));
       fillForm(parsed);
       const foundCount = Object.values(parsed).filter(Boolean).length;
       showToast(`تم استخراج ${foundCount} حقل من النص. راجع البيانات ثم اضغط "حفظ الإيصال".`);
@@ -1031,24 +1146,212 @@ IMEI: 0
     });
     syncExtractionModeUi();
 
-    function previewImageFile(file) {
-      if (!file || !file.type.startsWith('image/')) {
-        showToast('الرجاء اختيار ملف صورة صالح.', true);
+    // --- Defaults & live mirroring: finalCost = cost, repairedItems = customerComment ---
+    let finalCostManuallyEdited = false;
+    let repairedItemsManuallyEdited = false;
+
+    function applyReceiptDefaults(data) {
+      const out = { ...(data || {}) };
+      if (!String(out.finalCost || '').trim() && String(out.cost || '').trim()) {
+        out.finalCost = String(out.cost).trim();
+      }
+      if (!String(out.repairedItems || '').trim() && String(out.customerComment || '').trim()) {
+        out.repairedItems = String(out.customerComment).trim();
+      }
+      return out;
+    }
+
+    const costInputEl = document.getElementById('cost');
+    const finalCostInputEl = document.getElementById('finalCost');
+    const commentInputEl = document.getElementById('customerComment');
+    const repairedInputEl = document.getElementById('repairedItems');
+
+    costInputEl.addEventListener('input', () => {
+      if (!finalCostManuallyEdited) finalCostInputEl.value = costInputEl.value;
+    });
+    finalCostInputEl.addEventListener('input', () => {
+      finalCostManuallyEdited = finalCostInputEl.value.trim() !== '' && finalCostInputEl.value.trim() !== costInputEl.value.trim();
+    });
+    commentInputEl.addEventListener('input', () => {
+      if (!repairedItemsManuallyEdited) repairedInputEl.value = commentInputEl.value;
+    });
+    repairedInputEl.addEventListener('input', () => {
+      repairedItemsManuallyEdited = repairedInputEl.value.trim() !== '' && repairedInputEl.value.trim() !== commentInputEl.value.trim();
+    });
+
+    // --- Batch Queue State ---
+    let batchQueue = [];
+    let activeBatchUid = null;
+    let isBatchRunning = false;
+
+    const batchTabsSection = document.getElementById('batchTabsSection');
+    const batchTabsList = document.getElementById('batchTabsList');
+    const batchCountBadge = document.getElementById('batchCountBadge');
+    const batchProgressLabel = document.getElementById('batchProgressLabel');
+    const saveAllBatchBtn = document.getElementById('saveAllBatchBtn');
+    const saveAllFormBtn = document.getElementById('saveAllFormBtn');
+    const clearBatchBtn = document.getElementById('clearBatchBtn');
+
+    function createEmptyFields() {
+      const obj = {};
+      FIELDS.forEach(f => { obj[f] = ''; });
+      return obj;
+    }
+
+    function readFormFields() {
+      const obj = {};
+      FIELDS.forEach(f => { obj[f] = document.getElementById(f).value.trim(); });
+      return obj;
+    }
+
+    function snapshotActiveBatchFromForm() {
+      if (!activeBatchUid) return;
+      const item = batchQueue.find(x => x.uid === activeBatchUid);
+      if (!item || item.status === 'processing') return;
+      item.data = readFormFields();
+      item.transcript = document.getElementById('rawText').value;
+    }
+
+    function renderPreviewBoxForItem(item) {
+      const box = document.getElementById('imagePreviewBox');
+      if (!item) {
+        currentImageDataUrl = null;
+        box.innerHTML = `<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+          اختر صورة واحدة أو مجموعة صور معاً، أو اسحبها هنا، أو الصق بـ
+          <kbd class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono">Ctrl+V</kbd>
+        </p>`;
         return;
       }
-      const box = document.getElementById('imagePreviewBox');
-      const reader = new FileReader();
-      reader.onload = () => {
-        currentImageDataUrl = reader.result;
-        box.innerHTML = `<img src="${reader.result}" alt="صورة الإيصال" class="max-h-[420px] w-auto rounded-lg object-contain mx-auto" />`;
-        ocrBtn.disabled = false;
-        ocrProgressWrap.classList.add('hidden');
-        showToast('تم تحميل الصورة. اضغط "استخراج البيانات من الصورة تلقائياً".');
+      currentImageDataUrl = item.dataUrl;
+      box.innerHTML = `
+        <img src="${item.dataUrl}" alt="${escapeHtml(item.fileName)}" class="max-h-[360px] w-auto rounded-lg object-contain mx-auto" />
+        <div class="text-[11px] text-[var(--muted-foreground)] truncate max-w-full px-1">${escapeHtml(item.fileName)}</div>
+      `;
+    }
+
+    function updateBatchButtonsAndTabs() {
+      const total = batchQueue.length;
+      const savedCount = batchQueue.filter(i => i.status === 'saved').length;
+      const unsavedReadyCount = batchQueue.filter(i => i.status === 'ready').length;
+      const pendingCount = batchQueue.filter(i => i.status === 'pending' || i.status === 'error').length;
+
+      batchTabsSection.classList.toggle('hidden', total === 0);
+      batchCountBadge.textContent = `${savedCount} محفوظ / ${total} صور`;
+
+      saveAllBatchBtn.disabled = isBatchRunning || unsavedReadyCount === 0;
+      saveAllBatchBtn.textContent = unsavedReadyCount > 0 ? `حفظ الجميع (${unsavedReadyCount})` : 'حفظ الجميع';
+
+      saveAllFormBtn.classList.toggle('hidden', unsavedReadyCount < 2);
+      saveAllFormBtn.textContent = `حفظ الجميع (${unsavedReadyCount})`;
+
+      if (!isBatchRunning) {
+        ocrBtn.disabled = total === 0;
+        if (pendingCount > 1) ocrBtn.textContent = `استخراج ${pendingCount} إيصالات بالتتابع`;
+        else if (pendingCount === 1) ocrBtn.textContent = 'استخراج البيانات من الصورة';
+        else if (total > 0) ocrBtn.textContent = 'إعادة استخراج الكل';
+        else ocrBtn.textContent = 'استخراج البيانات من الصور';
+      }
+
+      const statusMeta = {
+        pending: { dot: 'bg-slate-400', label: 'في الانتظار', cls: 'border-[var(--border)] bg-[var(--background)]' },
+        processing: { dot: 'bg-blue-500 animate-pulse', label: 'جاري...', cls: 'border-blue-400 bg-blue-50/70 dark:bg-blue-950/30' },
+        ready: { dot: 'bg-amber-500', label: 'جاهز', cls: 'border-amber-300 bg-amber-50/60 dark:bg-amber-950/20' },
+        saved: { dot: 'bg-emerald-500', label: 'محفوظ', cls: 'border-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/20' },
+        error: { dot: 'bg-red-500', label: 'خطأ', cls: 'border-red-400 bg-red-50/60 dark:bg-red-950/20' }
       };
-      reader.onerror = () => {
-        showToast('تعذر قراءة ملف الصورة.', true);
-      };
-      reader.readAsDataURL(file);
+
+      batchTabsList.innerHTML = batchQueue.map((item, idx) => {
+        const meta = statusMeta[item.status] || statusMeta.pending;
+        const isActive = item.uid === activeBatchUid;
+        const titleText = item.data?.deviceId || item.data?.customerName || `إيصال ${idx + 1}`;
+        const activeCls = isActive ? 'ring-2 ring-[var(--primary)] font-bold' : 'opacity-90 hover:opacity-100';
+        const badgeIcon = item.status === 'saved' ? '✓' : (item.status === 'error' ? '!' : '');
+        return `
+          <button type="button" data-batch-uid="${escapeHtml(item.uid)}"
+            class="shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition cursor-pointer ${meta.cls} ${activeCls}"
+            title="${escapeHtml(item.fileName)} — ${meta.label}">
+            <span class="w-2 h-2 rounded-full shrink-0 ${meta.dot}"></span>
+            <span class="max-w-[130px] truncate">${badgeIcon ? `${badgeIcon} ` : ''}${escapeHtml(titleText)}</span>
+            <span class="text-[10px] text-[var(--muted-foreground)]">${meta.label}</span>
+          </button>`;
+      }).join('');
+    }
+
+    function selectBatchItem(uid, saveCurrent = true) {
+      if (saveCurrent) snapshotActiveBatchFromForm();
+      const item = batchQueue.find(x => x.uid === uid);
+      if (!item) return;
+      activeBatchUid = uid;
+      renderPreviewBoxForItem(item);
+      document.getElementById('editingId').value = item.savedRecordId || '';
+      document.getElementById('rawText').value = item.transcript || '';
+      fillForm({ ...createEmptyFields(), ...(item.data || {}) });
+
+      const idx = batchQueue.findIndex(x => x.uid === uid);
+      const heading = document.getElementById('formHeading');
+      const saveBtn = document.getElementById('saveBtn');
+      const cancelBtn = document.getElementById('cancelEditBtn');
+      if (item.status === 'saved' && item.savedRecordId) {
+        heading.textContent = `٢. إيصال محفوظ (${idx + 1} من ${batchQueue.length}): ${item.data?.deviceId || item.fileName}`;
+        saveBtn.textContent = 'تحديث الإيصال';
+        cancelBtn.classList.add('hidden');
+      } else {
+        heading.textContent = `٢. مراجعة الإيصال (${idx + 1} من ${batchQueue.length}): ${item.data?.deviceId || item.fileName}`;
+        saveBtn.textContent = 'تأكيد وحفظ هذا الإيصال';
+        cancelBtn.classList.add('hidden');
+      }
+      updateBatchButtonsAndTabs();
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function addImageFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => f && f.type.startsWith('image/'));
+      if (files.length === 0) {
+        showToast('الرجاء اختيار ملفات صور صالحة.', true);
+        return;
+      }
+      snapshotActiveBatchFromForm();
+      let firstNewUid = null;
+      for (const file of files) {
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          const uid = 'img-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+          const item = {
+            uid,
+            fileName: file.name || `صورة ${batchQueue.length + 1}`,
+            dataUrl,
+            status: 'pending',
+            data: createEmptyFields(),
+            transcript: '',
+            errorMsg: '',
+            savedRecordId: null
+          };
+          batchQueue.push(item);
+          if (!firstNewUid) firstNewUid = uid;
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      if (!activeBatchUid && firstNewUid) selectBatchItem(firstNewUid, false);
+      else if (files.length === 1 && firstNewUid) selectBatchItem(firstNewUid, true);
+      else updateBatchButtonsAndTabs();
+
+      ocrProgressWrap.classList.add('hidden');
+      showToast(files.length > 1
+        ? `تمت إضافة ${files.length} صور إلى القائمة. اضغط "استخراج ${batchQueue.filter(i => i.status === 'pending' || i.status === 'error').length} إيصالات بالتتابع".`
+        : 'تم تحميل الصورة. اضغط "استخراج البيانات من الصورة".');
+    }
+
+    function previewImageFile(file) {
+      return addImageFiles(file ? [file] : []);
     }
 
     let cachedAraWorker = null;
@@ -1774,99 +2077,133 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       return { result, transcript };
     }
 
+    async function extractSingleDataUrl(dataUrl, mode, apiKey, workers) {
+      if (mode === 'gemini_ai') {
+        const { result, transcript } = await runGeminiVision(dataUrl, apiKey);
+        return { result: applyReceiptDefaults({ ...createEmptyFields(), ...result }), transcript };
+      }
+      const img = await loadImageElement(dataUrl);
+      const grid = detectReceiptTableGrid(img);
+      const { araWorker, engWorker } = workers;
+      const { result, transcript } = grid
+        ? await extractFromTableGrid(img, grid, araWorker, engWorker)
+        : await runFallbackFullPageOcr(img, araWorker, engWorker);
+      return { result: applyReceiptDefaults({ ...createEmptyFields(), ...result }), transcript };
+    }
+
     async function runOcrOnImage() {
-      if (!currentImageDataUrl) {
-        showToast('الرجاء اختيار صورة أولاً.', true);
+      if (batchQueue.length === 0) {
+        showToast('الرجاء اختيار صورة أو مجموعة صور أولاً.', true);
         return;
       }
+      if (isBatchRunning) return;
 
       const mode = extractionModeEl.value || 'smart_ocr';
-      const emptyFields = {};
-      FIELDS.forEach(f => { emptyFields[f] = ''; });
+      const apiKey = geminiApiKeyEl.value.trim();
 
-      if (mode === 'gemini_ai') {
-        const apiKey = geminiApiKeyEl.value.trim();
-        if (!apiKey) {
-          showToast('الرجاء إدخال مفتاح Gemini API أولاً (أو استخدم وضع الاستخراج الذكي المجاني).', true);
-          geminiApiKeyEl.focus();
-          return;
-        }
-        ocrBtn.disabled = true;
-        ocrBtn.textContent = 'جاري التحليل بالذكاء الاصطناعي...';
-        ocrProgressWrap.classList.remove('hidden');
-        updateOcrProgress('جاري إرسال الصورة إلى Gemini Vision...', 20);
-        try {
-          const { result, transcript } = await runGeminiVision(currentImageDataUrl, apiKey);
-          document.getElementById('rawText').value = transcript;
-          fillForm({ ...emptyFields, ...result });
-          const foundCount = Object.values(result).filter(Boolean).length;
-          updateOcrProgress('اكتمل الاستخراج بالذكاء الاصطناعي!', 100);
-          showToast(`تم استخراج ${foundCount} حقل بدقة عالية! راجع البيانات ثم اضغط "حفظ الإيصال".`);
-        } catch (err) {
-          console.error(err);
-          updateOcrProgress('تعذر التحليل — راجع المفتاح أو الاتصال بالإنترنت.', 0);
-          showToast(err?.message || 'حدث خطأ أثناء التحليل بـ Gemini AI.', true);
-        } finally {
-          ocrBtn.disabled = false;
-          ocrBtn.textContent = 'استخراج البيانات من الصورة تلقائياً';
-        }
+      if (mode === 'gemini_ai' && !apiKey) {
+        showToast('الرجاء إدخال مفتاح Gemini API أولاً (من الإعدادات بالأسفل).', true);
+        geminiApiKeyEl.closest('details')?.setAttribute('open', '');
+        geminiApiKeyEl.focus();
+        return;
+      }
+      if (mode !== 'gemini_ai' && typeof Tesseract === 'undefined') {
+        showToast('تعذر تحميل محرك القراءة (Tesseract.js). تأكد من اتصال الإنترنت.', true);
         return;
       }
 
-      if (typeof Tesseract === 'undefined') {
-        showToast('تعذر تحميل محرك القراءة (Tesseract.js). تأكد من اتصال الإنترنت وأعد تحميل الصفحة.', true);
-        return;
+      snapshotActiveBatchFromForm();
+      let targets = batchQueue.filter(i => i.status === 'pending' || i.status === 'error');
+      if (targets.length === 0) {
+        targets = batchQueue.filter(i => i.status !== 'saved');
+        if (targets.length === 0) targets = [...batchQueue];
       }
 
+      isBatchRunning = true;
       ocrBtn.disabled = true;
-      ocrBtn.textContent = 'جاري استخراج البيانات بذكاء...';
+      ocrBtn.textContent = `جاري استخراج ${targets.length} إيصالات بالتتابع...`;
       ocrProgressWrap.classList.remove('hidden');
-      updateOcrProgress('جاري تحليل شبكة جدول الإيصال...', 5);
+      batchProgressLabel.classList.remove('hidden');
+      updateBatchButtonsAndTabs();
 
-      const slowTimer = setTimeout(() => {
-        if (ocrBtn.disabled) {
-          ocrStatus.textContent = 'أول مرة تُحمَّل فيها حزمتا اللغة (~3.6MB)... انتظر لحظة وسيكتمل التحميل.';
-        }
-      }, 15000);
+      let workers = null;
+      let okCount = 0;
+      let failCount = 0;
+      let firstCompletedUid = null;
 
       try {
-        const img = await loadImageElement(currentImageDataUrl);
-        const grid = detectReceiptTableGrid(img);
-        const { araWorker, engWorker } = await getDualOcrWorkers();
-
-        const { result, transcript } = grid
-          ? await extractFromTableGrid(img, grid, araWorker, engWorker)
-          : await runFallbackFullPageOcr(img, araWorker, engWorker);
-
-        clearTimeout(slowTimer);
-        document.getElementById('rawText').value = transcript;
-        fillForm({ ...emptyFields, ...result });
-
-        const foundCount = Object.values(result).filter(Boolean).length;
-        if (foundCount === 0) {
-          updateOcrProgress('لم يتم العثور على نص واضح في الصورة.', 0);
-          showToast('لم يتم العثور على نص واضح في الصورة. جرّب صورة أوضح أو وضع Gemini AI.', true);
-        } else {
-          updateOcrProgress('اكتمل الاستخراج الذكي بنجاح!', 100);
-          showToast(`تمت قراءة الجدول واستخراج ${foundCount} حقل تلقائياً! راجع الحقول ثم اضغط "حفظ الإيصال".`);
+        if (mode !== 'gemini_ai') {
+          updateOcrProgress('جاري تجهيز محرك القراءة (مرة واحدة للدفعة)...', 5);
+          workers = await getDualOcrWorkers();
         }
+
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i];
+          item.status = 'processing';
+          item.errorMsg = '';
+          batchProgressLabel.textContent = `جاري معالجة الصورة ${i + 1} من ${targets.length}: ${item.fileName}`;
+          updateBatchButtonsAndTabs();
+
+          try {
+            const { result, transcript } = await extractSingleDataUrl(item.dataUrl, mode, apiKey, workers);
+            item.data = result;
+            item.transcript = transcript;
+            item.status = 'ready';
+            okCount++;
+            if (!firstCompletedUid) {
+              firstCompletedUid = item.uid;
+              selectBatchItem(item.uid, false);
+            } else if (activeBatchUid === item.uid) {
+              selectBatchItem(item.uid, false);
+            }
+          } catch (err) {
+            console.error('Batch item error:', item.fileName, err);
+            item.status = 'error';
+            item.errorMsg = err?.message || 'فشل الاستخراج';
+            failCount++;
+          }
+          updateBatchButtonsAndTabs();
+        }
+
+        updateOcrProgress('اكتمل الاستخراج!', 100);
+        batchProgressLabel.textContent = `تم استخراج ${okCount} من ${targets.length}${failCount ? ` (${failCount} خطأ)` : ''}`;
+        showToast(failCount
+          ? `تم استخراج ${okCount} إيصالات بنجاح، وتعذر ${failCount}. اضغط على أي تبويب للمراجعة والحفظ.`
+          : `تم استخراج ${okCount} إيصالات بالتتابع بنجاح! اضغط على أي تبويب للمراجعة أو اضغط "حفظ الجميع".`);
       } catch (err) {
-        clearTimeout(slowTimer);
         console.error(err);
         updateOcrProgress('تعذر إكمال القراءة — تأكد من الاتصال بالإنترنت.', 0);
-        showToast('حدث خطأ أثناء قراءة الصورة. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.', true);
+        showToast(err?.message || 'حدث خطأ أثناء تشغيل محرك الاستخراج.', true);
       } finally {
-        clearTimeout(slowTimer);
-        ocrBtn.disabled = false;
-        ocrBtn.textContent = 'استخراج البيانات من الصورة تلقائياً';
+        isBatchRunning = false;
+        updateBatchButtonsAndTabs();
       }
     }
 
     ocrBtn.addEventListener('click', runOcrOnImage);
 
     document.getElementById('imageInput').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (file) previewImageFile(file);
+      if (e.target.files?.length) {
+        addImageFiles(e.target.files);
+        e.target.value = '';
+      }
+    });
+
+    batchTabsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-batch-uid]');
+      if (!btn || isBatchRunning) return;
+      selectBatchItem(btn.dataset.batchUid, true);
+    });
+
+    clearBatchBtn.addEventListener('click', () => {
+      if (isBatchRunning) return;
+      batchQueue = [];
+      activeBatchUid = null;
+      renderPreviewBoxForItem(null);
+      resetForm();
+      ocrProgressWrap.classList.add('hidden');
+      batchProgressLabel.classList.add('hidden');
+      updateBatchButtonsAndTabs();
     });
 
     const imagePreviewBox = document.getElementById('imagePreviewBox');
@@ -1883,8 +2220,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       });
     });
     imagePreviewBox.addEventListener('drop', (e) => {
-      const file = e.dataTransfer?.files?.[0];
-      if (file) previewImageFile(file);
+      if (e.dataTransfer?.files?.length) addImageFiles(e.dataTransfer.files);
     });
 
     window.addEventListener('paste', (e) => {
@@ -1920,11 +2256,19 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
     const _origFillForm = fillForm;
     fillForm = function(data) {
       _origFillForm(data);
+      const c = costInputEl.value.trim();
+      const fc = finalCostInputEl.value.trim();
+      finalCostManuallyEdited = Boolean(fc && fc !== c);
+      const cm = commentInputEl.value.trim();
+      const rp = repairedInputEl.value.trim();
+      repairedItemsManuallyEdited = Boolean(rp && rp !== cm);
       syncDeviceStatusColor();
     };
     const _origResetForm = resetForm;
     resetForm = function() {
       _origResetForm();
+      finalCostManuallyEdited = false;
+      repairedItemsManuallyEdited = false;
       syncDeviceStatusColor();
     };
 
@@ -2036,14 +2380,25 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         entry[field] = document.getElementById(field).value.trim();
       });
 
+      if (!entry.finalCost && entry.cost) entry.finalCost = entry.cost;
+      if (!entry.repairedItems && entry.customerComment) entry.repairedItems = entry.customerComment;
+
       if (editingId) {
         records = records.map(r => r.id === editingId ? entry : r);
       } else {
         records.unshift(entry);
       }
+
+      const activeItem = activeBatchUid ? batchQueue.find(i => i.uid === activeBatchUid) : null;
+      if (activeItem) {
+        activeItem.data = FIELDS.reduce((acc, f) => { acc[f] = entry[f]; return acc; }, {});
+        activeItem.status = 'saved';
+        activeItem.savedRecordId = entry.id;
+      }
+
       persistRecords();
-      resetForm();
       render();
+      updateBatchButtonsAndTabs();
 
       if (dbAvailable) {
         try {
@@ -2058,7 +2413,9 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
               body: JSON.stringify(entry)
             });
             if (saved?.record?._id) {
-              records = records.map(r => r.id === entry.id ? { ...r, id: saved.record._id, _id: saved.record._id } : r);
+              const mongoId = saved.record._id;
+              records = records.map(r => r.id === entry.id ? { ...r, id: mongoId, _id: mongoId } : r);
+              if (activeItem) activeItem.savedRecordId = mongoId;
               persistRecords();
               render();
             }
@@ -2073,9 +2430,97 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       } else {
         showToast(editingId ? 'تم تحديث بيانات الإيصال بنجاح.' : 'تم حفظ الإيصال الجديد بنجاح.');
       }
+
+      if (activeItem) {
+        const nextReady = batchQueue.find(i => i.status === 'ready');
+        if (nextReady) selectBatchItem(nextReady.uid, false);
+        else updateBatchButtonsAndTabs();
+      } else {
+        resetForm();
+      }
     });
 
-    document.getElementById('resetFormBtn').addEventListener('click', resetForm);
+    async function saveAllBatchItems() {
+      if (isBatchRunning) return;
+      snapshotActiveBatchFromForm();
+      const readyItems = batchQueue.filter(i => i.status === 'ready');
+      if (readyItems.length === 0) {
+        showToast('لا توجد إيصالات جاهزة للحفظ في القائمة.', true);
+        return;
+      }
+
+      let savedOk = 0;
+      let skipped = 0;
+      let dbErrors = 0;
+
+      saveAllBatchBtn.disabled = true;
+      saveAllFormBtn.disabled = true;
+
+      for (const item of readyItems) {
+        const d = applyReceiptDefaults(item.data || {});
+        if (!d.deviceId || !d.customerName || !d.phone) {
+          skipped++;
+          continue;
+        }
+        const entry = {
+          id: 'rcpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          savedAt: new Date().toISOString(),
+          ...d
+        };
+        records.unshift(entry);
+        item.data = d;
+        item.status = 'saved';
+        item.savedRecordId = entry.id;
+        savedOk++;
+
+        if (dbAvailable) {
+          try {
+            const saved = await dbRequest('', { method: 'POST', body: JSON.stringify(entry) });
+            if (saved?.record?._id) {
+              const mongoId = saved.record._id;
+              records = records.map(r => r.id === entry.id ? { ...r, id: mongoId, _id: mongoId } : r);
+              item.savedRecordId = mongoId;
+            }
+          } catch (err) {
+            console.error(err);
+            dbErrors++;
+          }
+        }
+      }
+
+      persistRecords();
+      render();
+      updateBatchButtonsAndTabs();
+      saveAllFormBtn.disabled = false;
+
+      if (dbAvailable && !dbErrors) {
+        setDbBadge(`متصل بـ MongoDB (${records.length})`, 'connected');
+      }
+
+      const parts = [`تم حفظ ${savedOk} إيصال`];
+      if (skipped) parts.push(`${skipped} ينقصها حقول مطلوبة (راجع التبويب)`);
+      if (dbErrors) parts.push(`${dbErrors} حُفظت محلياً فقط`);
+      showToast(parts.join(' — '), Boolean(skipped || dbErrors));
+    }
+
+    saveAllBatchBtn.addEventListener('click', saveAllBatchItems);
+    saveAllFormBtn.addEventListener('click', saveAllBatchItems);
+
+    document.querySelectorAll('.stat-card').forEach(card => {
+      card.addEventListener('click', () => {
+        setStatusFilter(card.dataset.statusFilter ?? '');
+      });
+    });
+    document.getElementById('clearStatusFilterBtn').addEventListener('click', () => {
+      activeStatusFilter = '';
+      render();
+    });
+
+    document.getElementById('resetFormBtn').addEventListener('click', () => {
+      activeBatchUid = null;
+      resetForm();
+      updateBatchButtonsAndTabs();
+    });
     document.getElementById('cancelEditBtn').addEventListener('click', resetForm);
     document.getElementById('searchInput').addEventListener('input', render);
     document.getElementById('exportXlsBtn').addEventListener('click', exportToExcelXls);
