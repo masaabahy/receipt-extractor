@@ -278,6 +278,9 @@
                 <label for="deviceId" class="block text-xs text-[var(--muted-foreground)] mb-1">رقم الإيصال *</label>
                 <input id="deviceId" type="text" required placeholder="مثال: qu8l1798735226"
                   class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+                <p id="deviceIdDupWarn" class="hidden text-[11px] font-medium text-[var(--error)] mt-1">
+                  هذا الرقم مسجل بالفعل ولا يمكن تكراره.
+                </p>
               </div>
               <div>
                 <label for="customerName" class="block text-xs text-[var(--muted-foreground)] mb-1">اسم العميل *</label>
@@ -2328,6 +2331,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       const rp = repairedInputEl.value.trim();
       repairedItemsManuallyEdited = Boolean(rp && rp !== cm);
       syncDeviceStatusColor();
+      if (typeof updateDeviceIdDuplicateWarning === 'function') updateDeviceIdDuplicateWarning();
     };
     const _origResetForm = resetForm;
     resetForm = function() {
@@ -2335,6 +2339,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       finalCostManuallyEdited = false;
       repairedItemsManuallyEdited = false;
       syncDeviceStatusColor();
+      if (typeof updateDeviceIdDuplicateWarning === 'function') updateDeviceIdDuplicateWarning();
     };
 
     // Built-in MongoDB Sync (same-origin Next.js API routes on Vercel)
@@ -2434,6 +2439,28 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       return /^[a-fA-F0-9]{24}$/.test(String(id || ''));
     }
 
+    function normalizeDeviceIdKey(id) {
+      return String(id || '').trim().toLowerCase();
+    }
+
+    function findDuplicateRecordByDeviceId(deviceId, excludeId = '') {
+      const key = normalizeDeviceIdKey(deviceId);
+      if (!key) return null;
+      return records.find(r =>
+        r.id !== excludeId && normalizeDeviceIdKey(r.deviceId) === key
+      ) || null;
+    }
+
+    const deviceIdEl = document.getElementById('deviceId');
+    const deviceIdDupWarn = document.getElementById('deviceIdDupWarn');
+    function updateDeviceIdDuplicateWarning() {
+      const editingId = document.getElementById('editingId').value;
+      const dup = findDuplicateRecordByDeviceId(deviceIdEl.value, editingId);
+      if (deviceIdDupWarn) deviceIdDupWarn.classList.toggle('hidden', !dup);
+      deviceIdEl.classList.toggle('border-[var(--error)]', Boolean(dup));
+    }
+    deviceIdEl.addEventListener('input', updateDeviceIdDuplicateWarning);
+
     document.getElementById('receiptForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const editingId = document.getElementById('editingId').value;
@@ -2448,6 +2475,15 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       entry.receivedAt = extractDateOnly(entry.receivedAt);
       if (!entry.finalCost && entry.cost) entry.finalCost = entry.cost;
       if (!entry.repairedItems && entry.customerComment) entry.repairedItems = entry.customerComment;
+
+      // Strict duplicate deviceId prevention (case-insensitive)
+      const duplicate = findDuplicateRecordByDeviceId(entry.deviceId, editingId);
+      if (duplicate) {
+        updateDeviceIdDuplicateWarning();
+        deviceIdEl.focus();
+        showToast(`رقم الإيصال "${entry.deviceId}" موجود بالفعل ولا يمكن تكراره.`, true);
+        return;
+      }
 
       if (editingId) {
         records = records.map(r => r.id === editingId ? entry : r);
@@ -2490,6 +2526,20 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
           showToast(editingId ? 'تم تحديث الإيصال محلياً وفي MongoDB.' : 'تم حفظ الإيصال محلياً وفي MongoDB.');
         } catch (err) {
           console.error(err);
+          if (err.status === 409) {
+            if (!editingId) {
+              records = records.filter(r => r.id !== entry.id);
+              if (activeItem) {
+                activeItem.status = 'ready';
+                activeItem.savedRecordId = null;
+              }
+              persistRecords();
+              render();
+              updateBatchButtonsAndTabs();
+            }
+            showToast(err.message || `رقم الإيصال "${entry.deviceId}" موجود بالفعل ولا يمكن تكراره.`, true);
+            return;
+          }
           setDbBadge('محفوظ محلياً (تعذر الحفظ بالقاعدة)', 'error');
           showToast(`تم الحفظ محلياً، ولكن تعذر الحفظ في MongoDB: ${err.message}`, true);
         }
@@ -2515,8 +2565,10 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         return;
       }
 
+      const seenDeviceIds = new Set(records.map(r => normalizeDeviceIdKey(r.deviceId)).filter(Boolean));
       let savedOk = 0;
       let skipped = 0;
+      let duplicates = 0;
       let dbErrors = 0;
 
       saveAllBatchBtn.disabled = true;
@@ -2529,6 +2581,13 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
           skipped++;
           continue;
         }
+        const key = normalizeDeviceIdKey(d.deviceId);
+        if (seenDeviceIds.has(key)) {
+          duplicates++;
+          continue;
+        }
+        seenDeviceIds.add(key);
+
         const entry = {
           id: 'rcpt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
           savedAt: new Date().toISOString(),
@@ -2550,7 +2609,15 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
             }
           } catch (err) {
             console.error(err);
-            dbErrors++;
+            if (err.status === 409) {
+              records = records.filter(r => r.id !== entry.id);
+              item.status = 'ready';
+              item.savedRecordId = null;
+              savedOk--;
+              duplicates++;
+            } else {
+              dbErrors++;
+            }
           }
         }
       }
@@ -2565,9 +2632,10 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
       }
 
       const parts = [`تم حفظ ${savedOk} إيصال`];
+      if (duplicates) parts.push(`${duplicates} مكرر (تم منعه)`);
       if (skipped) parts.push(`${skipped} ينقصها حقول مطلوبة (راجع التبويب)`);
       if (dbErrors) parts.push(`${dbErrors} حُفظت محلياً فقط`);
-      showToast(parts.join(' — '), Boolean(skipped || dbErrors));
+      showToast(parts.join(' — '), Boolean(duplicates || skipped || dbErrors));
     }
 
     saveAllBatchBtn.addEventListener('click', saveAllBatchItems);

@@ -2119,6 +2119,14 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         entry[field] = document.getElementById(field).value.trim();
       });
 
+      const key = String(entry.deviceId || '').trim().toLowerCase();
+      const duplicate = key && records.find(r => r.id !== editingId && String(r.deviceId || '').trim().toLowerCase() === key);
+      if (duplicate) {
+        document.getElementById('deviceId').focus();
+        showToast(`رقم الإيصال "${entry.deviceId}" موجود بالفعل ولا يمكن تكراره.`, true);
+        return;
+      }
+
       if (editingId) {
         records = records.map(r => r.id === editingId ? entry : r);
       } else {

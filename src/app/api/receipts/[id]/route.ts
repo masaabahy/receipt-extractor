@@ -50,6 +50,23 @@ export async function PUT(
       deliveredBy: String(body.deliveredBy ?? '').trim(),
     };
 
+    if (update.deviceId) {
+      const escapedDeviceId = update.deviceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const existing = await ReceiptRecord.findOne({
+        _id: { $ne: id },
+        deviceId: { $regex: new RegExp(`^${escapedDeviceId}$`, 'i') },
+      })
+        .select('_id deviceId')
+        .lean();
+
+      if (existing) {
+        return NextResponse.json(
+          { error: `رقم الإيصال "${update.deviceId}" موجود بالفعل ولا يمكن تكراره.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const doc = await ReceiptRecord.findByIdAndUpdate(
       id,
       { $set: update },

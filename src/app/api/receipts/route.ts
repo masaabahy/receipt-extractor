@@ -87,6 +87,20 @@ export async function POST(req: Request) {
       );
     }
 
+    const escapedDeviceId = payload.deviceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const existing = await ReceiptRecord.findOne({
+      deviceId: { $regex: new RegExp(`^${escapedDeviceId}$`, 'i') },
+    })
+      .select('_id deviceId')
+      .lean();
+
+    if (existing) {
+      return NextResponse.json(
+        { error: `رقم الإيصال "${payload.deviceId}" موجود بالفعل ولا يمكن تكراره.` },
+        { status: 409 }
+      );
+    }
+
     const doc = await ReceiptRecord.create(payload);
     const obj = doc.toObject();
     return NextResponse.json(
