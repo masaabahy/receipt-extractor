@@ -357,6 +357,21 @@ hXLc1775664630
                 <input id="repairedItems" type="text" placeholder="مثال: تغيير بطارية أصلية"
                   class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
               </div>
+              <div>
+                <label for="receivedBy" class="block text-xs text-[var(--muted-foreground)] mb-1">مستلم الجهاز</label>
+                <input id="receivedBy" type="text" placeholder="اسم مستلم الجهاز"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div>
+                <label for="respondedBy" class="block text-xs text-[var(--muted-foreground)] mb-1">الذي رد على الجهاز</label>
+                <input id="respondedBy" type="text" placeholder="اسم من رد على الجهاز"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="deliveredBy" class="block text-xs text-[var(--muted-foreground)] mb-1">الذي سلم الجهاز</label>
+                <input id="deliveredBy" type="text" placeholder="اسم من سلم الجهاز"
+                  class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+              </div>
             </div>
           </div>
 
@@ -392,7 +407,7 @@ hXLc1775664630
       </div>
 
       <div class="overflow-x-auto rounded-lg border border-[var(--card-border)]">
-        <table class="w-full text-sm text-right border-collapse min-w-[1100px]">
+        <table class="w-full text-sm text-right border-collapse min-w-[1300px]">
           <thead class="bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
             <tr>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">رقم الإيصال</th>
@@ -403,6 +418,9 @@ hXLc1775664630
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">حالة الجهاز</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">ما تم إصلاحه</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفني</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">مستلم الجهاز</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">من رد</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">من سلم</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة النهائية</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">تاريخ التسليم</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)] text-center">إجراءات</th>
@@ -440,6 +458,9 @@ hXLc1775664630
       technician: '',
       actualDeliveryDate: '',
       repairedItems: '',
+      receivedBy: '',
+      respondedBy: '',
+      deliveredBy: '',
       savedAt: new Date().toISOString()
     };
 
@@ -458,7 +479,8 @@ IMEI: 0
       'deviceId', 'branch', 'customerName', 'phone', 'phoneModel', 'imei',
       'receivedAt', 'condition', 'cost', 'paymentMethod',
       'customerComment', 'deviceStatus', 'color', 'finalCost',
-      'technician', 'actualDeliveryDate', 'repairedItems'
+      'technician', 'actualDeliveryDate', 'repairedItems',
+      'receivedBy', 'respondedBy', 'deliveredBy'
     ];
 
     function getStatusStyle(status) {
@@ -737,6 +759,7 @@ IMEI: 0
         [
           r.deviceId, r.customerName, r.phone, r.branch, r.customerComment,
           r.phoneModel, r.deviceStatus, r.color, r.technician, r.repairedItems,
+          r.receivedBy, r.respondedBy, r.deliveredBy,
           extractDateOnly(r.receivedAt)
         ].some(v => String(v || '').toLowerCase().includes(q))
       ));
@@ -775,6 +798,9 @@ IMEI: 0
           <td class="p-3 whitespace-nowrap">${statusBadge}</td>
           <td class="p-3 text-xs max-w-[180px] truncate" title="${escapeHtml(r.repairedItems)}">${escapeHtml(r.repairedItems || '—')}</td>
           <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.technician || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.receivedBy || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.respondedBy || '—')}</td>
+          <td class="p-3 text-xs whitespace-nowrap">${escapeHtml(r.deliveredBy || '—')}</td>
           <td class="p-3 text-xs tabular-nums whitespace-nowrap font-semibold">
             ${r.finalCost ? `${escapeHtml(r.finalCost)} ج` : (r.cost ? `<span class="text-[var(--muted-foreground)] font-normal">${escapeHtml(r.cost)} ج (متوقع)</span>` : '—')}
           </td>
@@ -812,6 +838,9 @@ IMEI: 0
         { header: 'ما تم إصلاحه', key: 'repairedItems', width: 28 },
         { header: 'التكلفة النهائية (جنيه)', key: 'finalCost', width: 20 },
         { header: 'الفني', key: 'technician', width: 18 },
+        { header: 'مستلم الجهاز', key: 'receivedBy', width: 18 },
+        { header: 'الذي رد على الجهاز', key: 'respondedBy', width: 20 },
+        { header: 'الذي سلم الجهاز', key: 'deliveredBy', width: 18 },
         { header: 'تاريخ التسليم الفعلي', key: 'actualDeliveryDate', width: 20, text: true }
       ];
 
@@ -957,7 +986,7 @@ IMEI: 0
         'موديل الهاتف', 'اللون', 'IMEI', 'تاريخ الاستلام',
         'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
         'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية',
-        'الفني', 'تاريخ التسليم الفعلي'
+        'الفني', 'مستلم الجهاز', 'الذي رد على الجهاز', 'الذي سلم الجهاز', 'تاريخ التسليم الفعلي'
       ];
 
       const csvCell = (val, forceText = false) => {
@@ -985,6 +1014,9 @@ IMEI: 0
           csvCell(r.repairedItems),
           csvCell(r.finalCost),
           csvCell(r.technician),
+          csvCell(r.receivedBy),
+          csvCell(r.respondedBy),
+          csvCell(r.deliveredBy),
           csvCell(r.actualDeliveryDate, true)
         ].join(','))
       ];

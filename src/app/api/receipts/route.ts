@@ -26,6 +26,9 @@ function pickReceiptFields(body: Record<string, unknown>) {
     technician: String(body.technician ?? '').trim(),
     actualDeliveryDate: String(body.actualDeliveryDate ?? '').trim(),
     repairedItems: String(body.repairedItems ?? '').trim(),
+    receivedBy: String(body.receivedBy ?? '').trim(),
+    respondedBy: String(body.respondedBy ?? '').trim(),
+    deliveredBy: String(body.deliveredBy ?? '').trim(),
   };
 }
 

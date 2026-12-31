@@ -28,6 +28,9 @@ export interface IReceiptRecord extends Document {
   technician: string;
   actualDeliveryDate: string;
   repairedItems: string;
+  receivedBy: string;
+  respondedBy: string;
+  deliveredBy: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -56,6 +59,9 @@ const ReceiptRecordSchema = new Schema<IReceiptRecord>(
     technician: { type: String, default: '', trim: true },
     actualDeliveryDate: { type: String, default: '', trim: true },
     repairedItems: { type: String, default: '', trim: true },
+    receivedBy: { type: String, default: '', trim: true },
+    respondedBy: { type: String, default: '', trim: true },
+    deliveredBy: { type: String, default: '', trim: true },
   },
   {
     timestamps: true,
