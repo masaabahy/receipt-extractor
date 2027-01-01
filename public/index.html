@@ -391,8 +391,8 @@
                     class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
                 </div>
                 <div>
-                  <label for="respondedBy" class="block text-xs text-[var(--muted-foreground)] mb-1">الذي رد على الجهاز</label>
-                  <input id="respondedBy" type="text" placeholder="اسم من رد على الجهاز"
+                  <label for="respondedBy" class="block text-xs text-[var(--muted-foreground)] mb-1">مراجع الجهاز</label>
+                  <input id="respondedBy" type="text" placeholder="اسم مراجع الجهاز"
                     class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
                 </div>
                 <div>
@@ -457,7 +457,7 @@
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">ما تم إصلاحه</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">الفني</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">مستلم الجهاز</th>
-              <th class="p-3 font-semibold border-b border-[var(--card-border)]">من رد</th>
+              <th class="p-3 font-semibold border-b border-[var(--card-border)]">مراجع الجهاز</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">من سلم</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">التكلفة النهائية</th>
               <th class="p-3 font-semibold border-b border-[var(--card-border)]">تاريخ التسليم</th>
@@ -792,10 +792,10 @@ IMEI: 0
       return [...list].sort((a, b) => {
         const da = getSortableReceivedDate(a.receivedAt);
         const db = getSortableReceivedDate(b.receivedAt);
-        if (da && db && da !== db) return db.localeCompare(da);
+        if (da && db && da !== db) return da.localeCompare(db);
         if (da && !db) return -1;
         if (!da && db) return 1;
-        return String(b.savedAt || b.createdAt || '').localeCompare(String(a.savedAt || a.createdAt || ''));
+        return String(a.savedAt || a.createdAt || '').localeCompare(String(b.savedAt || b.createdAt || ''));
       });
     }
 
@@ -942,7 +942,7 @@ IMEI: 0
         { header: 'IMEI', key: 'imei', width: 18, text: true },
         { header: 'تاريخ الاستلام', key: 'receivedAt', width: 16, text: true },
         { header: 'حالة الاستلام', key: 'condition', width: 14 },
-        { header: 'التكلفة المتوقعة (جنيه)', key: 'cost', width: 20 },
+        { header: 'التكلفة المتوقعة', key: 'cost', width: 20 },
         { header: 'طريقة الدفع', key: 'paymentMethod', width: 14 },
         { header: 'تعليق العميل', key: 'customerComment', width: 22 },
         { header: 'حالة الجهاز', key: 'deviceStatus', width: 26, isStatus: true },
@@ -950,7 +950,7 @@ IMEI: 0
         { header: 'التكلفة النهائية (جنيه)', key: 'finalCost', width: 20 },
         { header: 'الفني', key: 'technician', width: 18 },
         { header: 'مستلم الجهاز', key: 'receivedBy', width: 18 },
-        { header: 'الذي رد على الجهاز', key: 'respondedBy', width: 20 },
+        { header: 'مراجع الجهاز', key: 'respondedBy', width: 20 },
         { header: 'الذي سلم الجهاز', key: 'deliveredBy', width: 18 },
         { header: 'تاريخ التسليم الفعلي', key: 'actualDeliveryDate', width: 20, text: true }
       ];
@@ -1106,7 +1106,7 @@ IMEI: 0
         'موديل الهاتف', 'اللون', 'IMEI', 'تاريخ الاستلام',
         'حالة الاستلام', 'التكلفة المتوقعة', 'طريقة الدفع',
         'تعليق العميل', 'حالة الجهاز', 'ما تم إصلاحه', 'التكلفة النهائية',
-        'الفني', 'مستلم الجهاز', 'الذي رد على الجهاز', 'الذي سلم الجهاز', 'تاريخ التسليم الفعلي'
+        'الفني', 'مستلم الجهاز', 'مراجع الجهاز', 'الذي سلم الجهاز', 'تاريخ التسليم الفعلي'
       ];
 
       const csvCell = (val, forceText = false) => {
@@ -1928,7 +1928,7 @@ IMEI: 0
             }
             result.paymentMethod = parsePaymentFromArabic(araTxt);
             const payPart = result.paymentMethod ? ` - ${result.paymentMethod}` : '';
-            transcript.push(`${labelDisplay[field]}: ${result.cost} جنيه${payPart}`);
+            transcript.push(`${labelDisplay[field]}: ${result.cost}${payPart}`);
           } else {
             // Unclassified 2-col row fallback
             if (lastField === 'header' && !result.customerName) {
@@ -2138,7 +2138,7 @@ Return ONLY a valid JSON object with these exact keys (use "" for empty/missing 
         `IMEI: ${result.imei}`,
         `تاريخ الاستلام: ${result.receivedAt}`,
         `حالة الاستلام: ${result.condition}`,
-        `التكلفة المتوقعة: ${result.cost}${result.cost ? ' جنيه' : ''}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
+        `التكلفة المتوقعة: ${result.cost}${result.paymentMethod ? ' - ' + result.paymentMethod : ''}`,
         `تعليق العميل: ${result.customerComment}`
       ].filter(Boolean).join('\n');
 
